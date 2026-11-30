@@ -49,6 +49,7 @@ export function AssignCarDriverModal({
     driverLeaveRequests = [],
     confirmTripAssignment,
     assignOutstationTripToVendor,
+    assignVendorVehicleToBooking,
     assignVehicle,
     settings
   } = useAdminData();
@@ -103,10 +104,15 @@ export function AssignCarDriverModal({
     return getVehiclesForBooking(safeBooking, vehicles, bookings);
   }, [safeBooking, vehicles, bookings]);
 
-  // Compute eligible drivers for this booking
+  // Admin's own company drivers only (exclude vendor-attached drivers)
+  const companyDrivers = useMemo(() => {
+    return drivers.filter((d) => !d.vendorId && d.ownership !== 'Vendor Attached' && d.ownership !== 'Vendor Owned');
+  }, [drivers]);
+
+  // Compute eligible company drivers for this booking
   const driverAnalysis = useMemo(() => {
-    return getDriversForBooking(safeBooking, drivers, [], bookings, allDriverLeaves);
-  }, [safeBooking, drivers, bookings, allDriverLeaves]);
+    return getDriversForBooking(safeBooking, companyDrivers, [], bookings, allDriverLeaves);
+  }, [safeBooking, companyDrivers, bookings, allDriverLeaves]);
 
   // Pre-select recommended vehicle and driver when modal opens or booking changes
   useEffect(() => {
@@ -160,7 +166,14 @@ export function AssignCarDriverModal({
   const selectedVehicle = vehicles.find(
     (v) => v.id === selectedVehicleId || v._id === selectedVehicleId || v.regNo === selectedVehicleId
   );
-  const isSelectedVehicleCompany = selectedVehicle && (!selectedVehicle.vendorId || selectedVehicle.ownership === 'MAK Owned' || selectedVehicle.ownership === 'Company Owned');
+  const isSelectedVehicleVendor = Boolean(
+    selectedVehicle &&
+      (selectedVehicle.vendorId ||
+        selectedVehicle.isVendorVehicle ||
+        selectedVehicle.ownership === 'Vendor Attached' ||
+        selectedVehicle.ownership === 'Vendor Owned')
+  );
+  const isSelectedVehicleCompany = Boolean(selectedVehicle && !isSelectedVehicleVendor);
 
   // Selected driver object details
   const selectedDriver = drivers.find(
@@ -234,8 +247,29 @@ export function AssignCarDriverModal({
       return;
     }
 
+    // If Admin selected a Vendor's car, dispatch to the Vendor (App + Vendor Portal) to assign their own driver
+    if (isSelectedVehicleVendor) {
+      setIsSubmitting(true);
+      try {
+        const targetId = safeBooking.id || safeBooking.bookingNumber;
+        const ok = await assignVendorVehicleToBooking(targetId, selectedVehicleId, {
+          vendorPayoutPercent: Number(vendorPercent)
+        });
+        if (ok) {
+          if (onSuccess) await onSuccess();
+          onClose();
+        }
+      } catch (err) {
+        console.error('Vendor vehicle assignment error:', err);
+        toast.error('Failed to assign vendor vehicle');
+      } finally {
+        setIsSubmitting(false);
+      }
+      return;
+    }
+
     if (!selectedDriverId) {
-      toast.error('Please select an available driver from the dropdown');
+      toast.error('Please select an available company driver from the dropdown');
       return;
     }
 
@@ -290,13 +324,17 @@ export function AssignCarDriverModal({
             disabled={
               dispatchMode === 'makTaxiVendor'
                 ? (!selectedVendorPartnerId || isSubmitting)
-                : (!selectedVehicleId || !selectedDriverId || isSubmitting)
+                : (!selectedVehicleId || (isSelectedVehicleCompany && !selectedDriverId) || isSubmitting)
             }
-            leftIcon={dispatchMode === 'makTaxiVendor' ? <Smartphone size={15} /> : <Send size={15} />}
+            leftIcon={dispatchMode === 'makTaxiVendor' || isSelectedVehicleVendor ? <Smartphone size={15} /> : <Send size={15} />}
           >
             {isSubmitting
               ? 'Dispatching...'
-              : (dispatchMode === 'makTaxiVendor' ? 'Dispatch to MAK TAXI Vendor App' : 'Confirm Car & Driver Dispatch')}
+              : dispatchMode === 'makTaxiVendor'
+              ? 'Dispatch to MAK TAXI Vendor App'
+              : isSelectedVehicleVendor
+              ? 'Assign Vendor Car & Notify Vendor'
+              : 'Confirm Car & Driver Dispatch'}
           </Button>
         </div>
       }
@@ -719,12 +757,41 @@ export function AssignCarDriverModal({
         </div>
 
         {/* ========================================================
-            2. DRIVER SELECTION DROPDOWN
+            2. DRIVER SELECTION DROPDOWN (ADMIN CARS ONLY)
             ======================================================== */}
+        {isSelectedVehicleVendor ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', paddingTop: '0.5rem', borderTop: '1px solid #F1F5F9' }}>
+            <label style={{ fontSize: '0.875rem', fontWeight: 700, color: '#0F172A', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+              <UserCheck size={16} style={{ color: '#D97706' }} />
+              2. Vendor Driver Assignment (Handled by Partner Vendor)
+            </label>
+            <div
+              style={{
+                backgroundColor: '#FFFBEB',
+                border: '1.5px solid #FDE68A',
+                borderRadius: '10px',
+                padding: '0.875rem 1rem',
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: '0.75rem',
+                fontSize: '0.8125rem',
+                color: '#92400E',
+                lineHeight: 1.5
+              }}
+            >
+              <Bell size={18} style={{ color: '#D97706', flexShrink: 0, marginTop: '2px' }} />
+              <div>
+                <strong>No Admin Driver Required:</strong> You selected a vendor-attached vehicle from{' '}
+                <strong>{selectedVehicle?.vendorName || 'Partner Vendor'}</strong>. Submitting will notify the vendor via the{' '}
+                <strong>MAK TAXI Vendor App</strong> and <strong>ERP Vendor Portal</strong> so they can assign a driver from their own driver list and confirm back to Admin.
+              </div>
+            </div>
+          </div>
+        ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', paddingTop: '0.5rem', borderTop: '1px solid #F1F5F9' }}>
           <label style={{ fontSize: '0.875rem', fontWeight: 700, color: '#0F172A', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
             <UserCheck size={16} style={{ color: '#2C3480' }} />
-            2. Select Driver (Dropdown) <span style={{ color: '#DC2626' }}>*</span>
+            2. Select Admin Driver (Company Fleet) <span style={{ color: '#DC2626' }}>*</span>
           </label>
 
           {/* Driver Dropdown */}
@@ -827,6 +894,8 @@ export function AssignCarDriverModal({
           )}
         </div>
 
+        )}
+
         {/* ========================================================
             3. COMMERCIAL PAYOUTS & OPERATING PROFIT (ADMIN DECISION)
             ======================================================== */}
@@ -891,7 +960,8 @@ export function AssignCarDriverModal({
                 </div>
               )}
 
-              {/* Driver Compensation Config */}
+              {/* Driver Compensation Config (Admin Driver Only) */}
+              {!isSelectedVehicleVendor ? (
               <div style={{ backgroundColor: '#F0FDF4', border: '1px solid #BBF7D0', borderRadius: '10px', padding: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.25rem' }}>
                   <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#166534', textTransform: 'uppercase' }}>
@@ -938,13 +1008,26 @@ export function AssignCarDriverModal({
                   💡 If the driver stays the night, they can also add or adjust this additional amount directly in their Driver App.
                 </div>
               </div>
+              ) : (
+              <div style={{ backgroundColor: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '10px', padding: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.35rem', justifyContent: 'center' }}>
+                <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#475569', textTransform: 'uppercase' }}>
+                  👤 Vendor Driver Settlement
+                </div>
+                <div style={{ fontSize: '0.85rem', fontWeight: 800, color: '#0F172A' }}>
+                  Managed by Partner Vendor
+                </div>
+                <div style={{ fontSize: '0.7rem', color: '#64748B' }}>
+                  Vendor assigns &amp; compensates their driver from their {vendorPercent}% payout share.
+                </div>
+              </div>
+              )}
             </div>
 
             {/* Financial Ledger & Profit Breakdown */}
             {(() => {
               const totalFare = Number(safeBooking.totalAmount || 0);
               const vCost = !isSelectedVehicleCompany ? Math.round(totalFare * (vendorPercent / 100)) : 0;
-              const dCost = Number(driverPay || 0) + Number(nightStayPay || 0);
+              const dCost = isSelectedVehicleVendor ? 0 : (Number(driverPay || 0) + Number(nightStayPay || 0));
               const totalExpenses = vCost + dCost;
               const netProfit = totalFare - totalExpenses;
               const profitMargin = totalFare > 0 ? ((netProfit / totalFare) * 100).toFixed(1) : 0;

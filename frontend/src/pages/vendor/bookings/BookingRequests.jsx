@@ -41,6 +41,7 @@ export function BookingRequests() {
   // Accept Dialog State
   const [acceptModalRequest, setAcceptModalRequest] = useState(null);
   const [assignedVehicleId, setAssignedVehicleId] = useState('');
+  const [assignedDriverId, setAssignedDriverId] = useState('');
 
   // Reject Dialog State
   const [rejectModalRequest, setRejectModalRequest] = useState(null);
@@ -49,14 +50,20 @@ export function BookingRequests() {
 
   const handleOpenAccept = (req) => {
     setAcceptModalRequest(req);
-    // Find matching vehicle
-    const matchedVeh = vehicles.find((v) => v.category === req.requiredCategory && v.status === 'Available') || vehicles[0];
-    setAssignedVehicleId(matchedVeh ? matchedVeh.id : vehicles[0]?.id || '');
+    // If Admin already pre-assigned the vendor's vehicle, keep it selected
+    if (req.vehicleId) {
+      setAssignedVehicleId(req.vehicleId);
+    } else {
+      const matchedVeh = vehicles.find((v) => v.category === req.requiredCategory && v.status === 'Available') || vehicles[0];
+      setAssignedVehicleId(matchedVeh ? matchedVeh.id : vehicles[0]?.id || '');
+    }
+    const availableDrv = drivers.find((d) => d.dutyStatus === 'Available' || d.status === 'Available' || d.status === 'Active') || drivers[0];
+    setAssignedDriverId(availableDrv ? availableDrv.id : drivers[0]?.id || '');
   };
 
-  const handleConfirmAccept = () => {
+  const handleConfirmAccept = async () => {
     if (!acceptModalRequest) return;
-    acceptBookingRequest(acceptModalRequest.id, assignedVehicleId);
+    await acceptBookingRequest(acceptModalRequest.id, assignedVehicleId, assignedDriverId);
     setAcceptModalRequest(null);
   };
 
@@ -228,6 +235,13 @@ export function BookingRequests() {
                     </span>
                   </div>
 
+                  {req.vehicleName && (
+                    <div style={{ backgroundColor: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: '8px', padding: '0.5rem 0.75rem', fontSize: '0.78rem', color: '#92400E', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+                      <span>🚗 <strong>Admin Assigned Vehicle:</strong> {req.vehicleName}</span>
+                      <span style={{ fontWeight: 700, color: '#D97706' }}>Assign Driver</span>
+                    </div>
+                  )}
+
                   {/* Financial Breakdown */}
                   <div style={{ backgroundColor: '#EEF0FD', padding: '0.75rem', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                     <div>
@@ -317,9 +331,10 @@ export function BookingRequests() {
             <Button
               variant="primary"
               style={{ backgroundColor: '#16A34A', fontWeight: 700 }}
+              disabled={!assignedDriverId}
               onClick={handleConfirmAccept}
             >
-              Confirm Acceptance (₹{acceptModalRequest?.vendorPayable?.toLocaleString('en-IN')})
+              Confirm Driver &amp; Accept (₹{acceptModalRequest?.vendorPayable?.toLocaleString('en-IN')})
             </Button>
           </div>
         }
@@ -350,24 +365,24 @@ export function BookingRequests() {
             </select>
           </div>
 
-          <div
-            style={{
-              backgroundColor: '#EEF0FD',
-              border: '1px solid #C7CEFA',
-              borderRadius: '8px',
-              padding: '0.75rem 1rem',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.625rem'
-            }}
-          >
-            <div style={{ flex: 1 }}>
-              <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#2C3480', textTransform: 'uppercase' }}>
-                Driver Assignment Notice
-              </div>
-              <div style={{ fontSize: '0.8125rem', color: '#1e293b', marginTop: '0.15rem' }}>
-                Drivers are managed and assigned centrally by MAK Admin Operations Desk upon booking dispatch.
-              </div>
+          <div>
+            <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#334155', marginBottom: '0.35rem' }}>
+              Assign Driver from Your Driver List *
+            </label>
+            <select
+              value={assignedDriverId}
+              onChange={(e) => setAssignedDriverId(e.target.value)}
+              style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem', backgroundColor: '#fff' }}
+            >
+              <option value="">-- Select Your Driver --</option>
+              {drivers.map((d) => (
+                <option key={d.id} value={d.id}>
+                  👤 {d.name || d.fullName} ({d.phone || 'No Phone'}) &bull; {d.dutyStatus || d.status || 'Available'}
+                </option>
+              ))}
+            </select>
+            <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.35rem' }}>
+              Once you confirm, your selected driver's details will be sent immediately to the MAK Admin Operations Desk.
             </div>
           </div>
         </div>

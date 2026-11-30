@@ -157,32 +157,61 @@ export function VendorDataProvider({ children }) {
     }));
   }, [bookings]);
 
-  // 4. Booking Requests: bookings awaiting vehicle or vendor allocation
+  // 4. Booking Requests: bookings awaiting driver/vehicle allocation from this vendor
   const bookingRequests = useMemo(() => {
     if (!tripCtx || !tripCtx.bookings) return localRequests;
+    const vehicleIds = new Set(vehicles.map((v) => v.id));
+    const cleanActiveId = String(activeVendorId || '').toUpperCase();
+
     const openBookings = tripCtx.bookings
-      .filter((b) => b.bookingStatus === 'Pending' && (!b.vehicleId || b.vendorId === activeVendorId))
-      .map((b) => ({
-        id: `REQ-${b.id}`,
-        bookingId: b.id,
-        customerName: b.customerName,
-        phone: b.customerPhone,
-        bookingCategory: b.bookingCategory,
-        travelDate: b.journeyDate,
-        travelEndDate: b.returnDate,
-        pickupLocation: b.pickupLocation,
-        dropLocation: b.destination,
-        passengerCount: b.passengerCount,
-        bookingAmount: b.totalAmount,
-        adminCommission: Math.round(b.totalAmount * 0.15),
-        vendorPayable: Math.round(b.totalAmount * 0.85),
-        status: 'Pending',
-        receivedAt: 'Just now'
-      }));
+      .filter((b) => {
+        if (['Cancelled', 'Completed'].includes(b.bookingStatus)) return false;
+        const bVenId = String(b.assignedVendorId || b.vendorId || b.assignedVehicle?.vendorId || '').toUpperCase();
+        const belongsToVendor =
+          bVenId === cleanActiveId ||
+          (cleanActiveId === 'VND-001' && bVenId === 'VND-101') ||
+          vehicleIds.has(b.vehicleId) ||
+          vehicleIds.has(b.assignedVehicle?.id);
+        const awaitingVendor =
+          b.driverAssignmentStatus === 'Awaiting Vendor Allocation' ||
+          b.tripStatus === 'Dispatched to Vendor' ||
+          b.vendorAppAssignmentStatus === 'Dispatched to App';
+
+        return (awaitingVendor && belongsToVendor) || (b.bookingStatus === 'Pending' && (!b.vehicleId || belongsToVendor));
+      })
+      .map((b) => {
+        const total = Number(b.totalAmount || b.pricing || b.totalFare || 0);
+        const payable = Number(b.vendorPayableAmount || Math.round(total * ((b.vendorPayoutPercent || 85) / 100)));
+        return {
+          id: `REQ-${b.id}`,
+          bookingId: b.id,
+          bookingNumber: b.bookingNumber || b.id,
+          customerName: b.customerName || b.fullName || 'Valued Guest',
+          phone: b.customerPhone || b.mobileNumber || b.phone || '',
+          bookingCategory: b.bookingCategory,
+          travelDate: b.journeyDate || b.travelDate,
+          travelEndDate: b.returnDate,
+          pickupTime: b.journeyTime || b.pickupTime || '07:00 AM',
+          pickupLocation: b.pickupLocation,
+          dropLocation: b.destination,
+          passengerCount: b.passengerCount || 4,
+          requiredCategory: b.vehicleCategory || b.assignedVehicle?.category || 'SUV',
+          vehicleId: b.vehicleId || b.assignedVehicle?.id || '',
+          vehicleName: b.vehicleName || '',
+          assignedVehicle: b.assignedVehicle || null,
+          driverAssignmentStatus: b.driverAssignmentStatus,
+          bookingAmount: total,
+          adminCommission: Math.max(0, total - payable),
+          vendorPayable: payable,
+          paymentStatus: b.paymentStatus || 'Verified',
+          status: 'Pending',
+          receivedAt: 'Dispatched by Admin'
+        };
+      });
 
     if (openBookings.length > 0) return openBookings;
     return localRequests;
-  }, [tripCtx, activeVendorId, localRequests]);
+  }, [tripCtx, activeVendorId, vehicles, localRequests]);
 
   // --- ACTIONS (Write to shared state & local) ---
   const addVehicle = async (vehicleData) => {
@@ -327,23 +356,37 @@ export function VendorDataProvider({ children }) {
     toast.success('Driver record archived');
   };
 
-  const acceptBookingRequest = (requestId, vehicleId) => {
+  const acceptBookingRequest = async (requestId, vehicleId, driverId) => {
     const req = bookingRequests.find((r) => r.id === requestId);
     if (!req) return;
 
-    const assignedVeh = vehicles.find((v) => v.id === vehicleId) || vehicles[0];
+    const assignedVeh = vehicles.find((v) => v.id === vehicleId) || req.assignedVehicle || vehicles[0];
+    const assignedDrv = drivers.find((d) => d.id === driverId || d.driverId === driverId) || drivers[0];
 
-    // Update shared booking in TripContext
-    if (tripCtx && tripCtx.assignVehicle) {
+    if (tripCtx && tripCtx.allocateDriverAndVehicleByVendor && assignedDrv) {
+      await tripCtx.allocateDriverAndVehicleByVendor(
+        req.bookingId,
+        assignedDrv.id,
+        assignedVeh?.id || req.vehicleId,
+        {
+          driverObj: assignedDrv,
+          driverName: assignedDrv.name || assignedDrv.fullName,
+          driverPhone: assignedDrv.phone,
+          licenseNumber: assignedDrv.licenseNumber
+        }
+      );
+    } else if (tripCtx && tripCtx.assignVehicle && assignedVeh) {
       tripCtx.assignVehicle(req.bookingId, assignedVeh.id, `${assignedVeh.brand} ${assignedVeh.model} (${assignedVeh.regNo})`);
     }
 
     setLocalRequests((prev) =>
-      prev.map((r) => (r.id === requestId ? { ...r, status: 'Confirmed' } : r))
+      prev.map((r) => (r.id === requestId ? { ...r, status: 'Confirmed', assignedDriverName: assignedDrv?.name } : r))
     );
 
-    logActivity('Booking Accepted', `Accepted booking #${req.bookingId} with ${assignedVeh.regNo}`);
-    toast.success(`Booking #${req.bookingId} accepted and vehicle allocated!`);
+    const drvLabel = assignedDrv ? (assignedDrv.name || assignedDrv.fullName) : 'Vendor Driver';
+    const vehLabel = assignedVeh ? assignedVeh.regNo : (req.vehicleName || 'Fleet Vehicle');
+    logActivity('Driver Assigned & Confirmed', `Confirmed booking #${req.bookingNumber || req.bookingId} with driver ${drvLabel} & vehicle ${vehLabel}`);
+    toast.success(`Driver ${drvLabel} assigned & confirmed! Details sent to Admin.`);
   };
 
   const rejectBookingRequest = (requestId, reason, explanation = '') => {

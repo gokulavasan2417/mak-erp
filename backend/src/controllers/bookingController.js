@@ -780,13 +780,25 @@ export const bookingController = {
         }).lean();
 
         if (!d) {
-          return res.status(404).json({
-            status: 'error',
-            code: 'CROSS_TENANT_RELATIONSHIP_FORBIDDEN',
-            message: 'Driver does not belong to this company or was not found on company roster'
-          });
+          if (req.body.vendorAppAssignmentStatus === 'Allocated by Vendor') {
+            finalDriverObj = {
+              id: driverId,
+              name: driverName || 'Vendor Driver',
+              fullName: driverName || 'Vendor Driver',
+              phone: driverPhone || '',
+              ownership: 'Vendor Attached',
+              status: 'Accepted'
+            };
+          } else {
+            return res.status(404).json({
+              status: 'error',
+              code: 'CROSS_TENANT_RELATIONSHIP_FORBIDDEN',
+              message: 'Driver does not belong to this company or was not found on company roster'
+            });
+          }
         }
 
+        if (d) {
         // OVERLAP PREVENTION: Check if driver has another active trip overlapping [tripStartDate, tripEndDate]
         if (tripStartDate) {
           const drvIdVal = d.driverBadgeId || d.id;
@@ -821,6 +833,7 @@ export const bookingController = {
           rating: d.rating ?? null,
           status: 'Assigned'
         };
+        }
       }
 
       const vDisplay = finalVehicleObj ? `${finalVehicleObj.model || finalVehicleObj.name} [${finalVehicleObj.regNo}]` : (vehicleName || vehicleId || '');
@@ -835,8 +848,10 @@ export const bookingController = {
         assignedDriverPhone: driverPhone || (finalDriverObj && finalDriverObj.phone) || '',
         vehicleId: vehicleId || (finalVehicleObj && (finalVehicleObj.regNo || finalVehicleObj.id)),
         vehicleName: vDisplay,
-        driverAssignmentStatus: 'Assigned',
-        tripStatus: 'Awaiting Driver Acceptance'
+        driverAssignmentStatus: req.body.driverAssignmentStatus || 'Assigned',
+        tripStatus: req.body.tripStatus || 'Awaiting Driver Acceptance',
+        ...(req.body.vendorAppAssignmentStatus ? { vendorAppAssignmentStatus: req.body.vendorAppAssignmentStatus } : {}),
+        ...(req.body.vendorAppAssignmentStatus === 'Allocated by Vendor' ? { makTaxiAllocatedAt: new Date() } : {})
       };
 
       if (finalVehicleObj) {
@@ -906,7 +921,7 @@ export const bookingController = {
   assignVendor: async (req, res, next) => {
     try {
       const { id } = req.params;
-      const { vendorId, vendorPayoutPercent, notes = '' } = req.body;
+      const { vendorId, vendorPayoutPercent, vehicleId, notes = '' } = req.body;
       const tenantId = (req.tenantId || req.user?.tenantId || 'mak-tours').toLowerCase().trim();
 
       const orClauses = [{ id }, { refId: id }, { bookingNumber: id }, { bookingId: id }];
@@ -963,6 +978,49 @@ export const bookingController = {
       booking.driverAssignmentStatus = 'Awaiting Vendor Allocation';
       booking.tripStatus = 'Dispatched to Vendor';
       booking.vendorAppAssignmentStatus = 'Dispatched to App';
+
+      // If Admin selected a specific Vendor-Attached vehicle, persist vehicle details and clear driver
+      if (vehicleId) {
+        const vDoc = await Vehicle.findOne({
+          ...buildTenantQuery(tenantId),
+          $or: [{ id: vehicleId }, { regNo: vehicleId }, { numberPlate: vehicleId }]
+        });
+        if (vDoc) {
+          const vDisplay = `${vDoc.brand || ''} ${vDoc.model || vDoc.name || ''} (${vDoc.regNo})`.trim();
+          booking.vehicleId = vDoc.id || vDoc.regNo;
+          booking.vehicleName = vDisplay;
+          booking.assignedVehicle = {
+            id: vDoc.id || vDoc.regNo,
+            brand: vDoc.brand,
+            model: vDoc.model,
+            name: vDoc.model || vDoc.name,
+            regNo: vDoc.regNo,
+            category: vDoc.category,
+            seating: vDoc.seatingCapacity || vDoc.seating,
+            fuelType: vDoc.fuelType,
+            status: 'Reserved',
+            ratePerKm: vDoc.ratePerKm,
+            driverAllowance: vDoc.driverAllowance,
+            ownership: 'Vendor Attached',
+            isVendorVehicle: true,
+            vendorId: vendor.vendorId || vendor.id,
+            vendorName: vendor.companyName || vendor.name
+          };
+          booking.vehicleRatePerKm = vDoc.ratePerKm || vDoc.pricePerKm || 0;
+          await Vehicle.findOneAndUpdate(
+            { _id: vDoc._id },
+            { $set: { status: 'Reserved' } }
+          );
+        } else {
+          booking.vehicleId = vehicleId;
+        }
+        booking.driverId = '';
+        booking.assignedDriverId = '';
+        booking.driverName = 'Awaiting Vendor Driver';
+        booking.assignedDriverName = 'Awaiting Vendor Driver';
+        booking.assignedDriver = null;
+      }
+
       booking.assignmentTimeline = booking.assignmentTimeline || [];
       booking.assignmentTimeline.push(timelineEntry);
 

@@ -2410,6 +2410,235 @@ export function TripProvider({ children }) {
     return true;
   }, [bookings, pushAdminNotification, toast]);
 
+  // --- 2C. ASSIGN VENDOR VEHICLE TO BOOKING (AWAITING VENDOR DRIVER) ---
+  const assignVendorVehicleToBooking = useCallback(async (bookingId, vehicleId, options = {}) => {
+    const booking = bookings.find(
+      (b) => b.id === bookingId || b.bookingNumber === bookingId || b.refId === bookingId || b._id === bookingId
+    );
+    if (!booking) {
+      toast.error('Booking not found');
+      return false;
+    }
+
+    const veh = vehicles.find((v) => v.id === vehicleId);
+    if (!veh) {
+      toast.error('Selected vendor vehicle not found');
+      return false;
+    }
+
+    // Lookup vendor
+    const storedVendors = loadStoredJson('mak_erp_vendors_v1', []);
+    const vendorLookupId = veh.vendorId;
+    const vendor = (storedVendors || []).find(
+      (v) => v.id === vendorLookupId || v.vendorId === vendorLookupId || v.externalVendorId === vendorLookupId
+    ) || options.vendorObj || {
+      id: veh.vendorId || 'VND-001',
+      name: veh.vendorName || 'Partner Vendor',
+      companyName: veh.vendorName || 'Partner Vendor',
+      phone: veh.vendorPhone || '+91 98840 55112'
+    };
+
+    const totalFare = Number(booking.totalAmount || booking.pricing || booking.totalFare || 0);
+    const vendorPayoutPercent = Number(options.vendorPayoutPercent ?? vendor.contractPayoutPercent ?? 85);
+    const vendorPayableAmount = Math.round(totalFare * (vendorPayoutPercent / 100));
+
+    const vName = `${veh.brand || ''} ${veh.model || veh.name} (${veh.regNo})`.trim();
+    const assignedVehObj = {
+      id: veh.id,
+      brand: veh.brand,
+      model: veh.model,
+      name: veh.model || veh.name,
+      regNo: veh.regNo,
+      category: veh.category,
+      seating: veh.seating,
+      fuelType: veh.fuelType,
+      status: 'Reserved',
+      ratePerKm: veh.ratePerKm,
+      driverAllowance: veh.driverAllowance,
+      image: veh.image,
+      ownership: 'Vendor Attached',
+      isVendorVehicle: true,
+      vendorId: vendor.vendorId || vendor.id,
+      vendorName: vendor.companyName || vendor.name,
+      vendorPayoutPercent,
+      vendorPayableAmount
+    };
+
+    const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const timelineEntry = {
+      id: generateId('TL', { useYear: false }),
+      timestamp: nowTime,
+      event: `Vendor Vehicle Assigned: ${vName} (${vendor.companyName || vendor.name}). Dispatched to Vendor Portal & MAK TAXI App to assign their driver.`,
+      actor: 'Operations Admin',
+      status: 'Awaiting Vendor Driver'
+    };
+
+    const updatedTimeline = [...(booking.assignmentTimeline || booking.history || []), timelineEntry];
+
+    const payload = {
+      vehicleId: veh.id,
+      vehicleName: vName,
+      assignedVehicle: assignedVehObj,
+      driverId: null,
+      driverName: 'Awaiting Vendor Driver',
+      assignedDriver: null,
+      assignedVendorId: vendor.vendorId || vendor.id,
+      assignedVendorName: vendor.companyName || vendor.name,
+      assignedVendor: {
+        id: vendor.vendorId || vendor.id,
+        name: vendor.companyName || vendor.name,
+        phone: vendor.phone,
+        externalVendorId: vendor.externalVendorId || vendor.vendorId || vendor.id
+      },
+      vendorPayoutPercent,
+      vendorPayableAmount,
+      driverAssignmentStatus: 'Awaiting Vendor Allocation',
+      tripStatus: 'Dispatched to Vendor',
+      vendorAppAssignmentStatus: 'Dispatched to App',
+      assignmentTimeline: updatedTimeline,
+      history: updatedTimeline
+    };
+
+    // 1. Immediately update Booking in local state & localStorage
+    setBookings((prev) => {
+      const nextList = prev.map((b) => {
+        if (b.id === bookingId || b.id === booking.id || b.bookingNumber === booking.bookingNumber || b.refId === bookingId || b._id === bookingId) {
+          return {
+            ...b,
+            ...payload
+          };
+        }
+        return b;
+      });
+      saveStoredJson(STORAGE_KEYS.BOOKINGS, nextList);
+      return nextList;
+    });
+
+    // 2. Mark vehicle Reserved in fleet
+    setVehicles((prev) =>
+      prev.map((v) => (v.id === veh.id ? { ...v, status: 'Reserved' } : v))
+    );
+
+    // 3. Persist to MongoDB Atlas via bookingService.assign / assignVendor
+    try {
+      const syncTargetId = booking.id || booking.bookingNumber || booking.refId || booking._id;
+      if (syncTargetId && bookingService?.assignVendor) {
+        await bookingService.assignVendor(syncTargetId, {
+          vendorId: vendor.vendorId || vendor.id,
+          vendorPayoutPercent,
+          vehicleId: veh.id,
+          notes: `Assigned vendor car ${vName}. Awaiting driver allocation by vendor.`
+        });
+      }
+    } catch (err) {
+      console.warn('[TripContext] Server assignVendor sync error:', err.message);
+    }
+
+    // 4. Notify admin & vendor
+    pushAdminNotification({
+      title: `Vendor Vehicle Assigned - Booking #${booking.bookingNumber || booking.id}`,
+      message: `Assigned vendor car ${vName} (${vendor.companyName || vendor.name}). Notification sent to vendor app & portal to assign driver.`,
+      category: 'Dispatch'
+    });
+
+    toast.success(`Vendor car assigned! Dispatched to ${vendor.companyName || vendor.name} to allocate their driver.`);
+    return true;
+  }, [bookings, vehicles, pushAdminNotification, toast]);
+
+  // --- 2D. VENDOR ALLOCATE DRIVER & VEHICLE (CONFIRMS ASSIGNMENT BACK TO ADMIN) ---
+  const allocateDriverAndVehicleByVendor = useCallback(async (bookingId, driverId, vehicleId, vendorInfo = {}) => {
+    const booking = bookings.find(
+      (b) => b.id === bookingId || b.bookingNumber === bookingId || b.refId === bookingId || b._id === bookingId
+    );
+    if (!booking) {
+      toast.error('Booking not found');
+      return false;
+    }
+
+    const veh = vehicles.find((v) => v.id === vehicleId) || booking.assignedVehicle;
+    const vName = veh ? `${veh.brand || ''} ${veh.model || veh.name} (${veh.regNo})`.trim() : booking.vehicleName;
+
+    // Driver details (from vendor drivers or passed vendorInfo)
+    const driverObj = (drivers || []).find((d) => d.id === driverId || d.driverId === driverId) || vendorInfo.driverObj || {
+      id: driverId,
+      name: vendorInfo.driverName || 'Vendor Driver',
+      fullName: vendorInfo.driverName || 'Vendor Driver',
+      phone: vendorInfo.driverPhone || '+91 98840 55112',
+      licenseNumber: vendorInfo.licenseNumber || 'TN-07-VENDOR',
+      ownership: 'Vendor Attached'
+    };
+
+    const dName = driverObj.name || driverObj.fullName || 'Vendor Driver';
+    const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const timelineEntry = {
+      id: generateId('TL', { useYear: false }),
+      timestamp: nowTime,
+      event: `Driver Allocated by Vendor: ${dName} (Phone: ${driverObj.phone}). Vehicle: ${vName}. Trip confirmed and sent to Admin.`,
+      actor: 'Partner Vendor',
+      status: 'Assigned'
+    };
+
+    const updatedTimeline = [...(booking.assignmentTimeline || booking.history || []), timelineEntry];
+
+    const payload = {
+      vehicleId: veh?.id || booking.vehicleId,
+      vehicleName: vName,
+      driverId: driverObj.id,
+      driverName: dName,
+      assignedDriver: driverObj,
+      driverAssignmentStatus: 'Accepted',
+      tripStatus: 'Confirmed',
+      vendorAppAssignmentStatus: 'Allocated by Vendor',
+      makTaxiAllocatedAt: new Date().toISOString(),
+      assignmentTimeline: updatedTimeline,
+      history: updatedTimeline
+    };
+
+    // 1. Update Booking in local state
+    setBookings((prev) => {
+      const nextList = prev.map((b) => {
+        if (b.id === bookingId || b.id === booking.id || b.bookingNumber === booking.bookingNumber || b.refId === bookingId || b._id === bookingId) {
+          return {
+            ...b,
+            ...payload
+          };
+        }
+        return b;
+      });
+      saveStoredJson(STORAGE_KEYS.BOOKINGS, nextList);
+      return nextList;
+    });
+
+    // 2. Persist to MongoDB Atlas via bookingService.assign
+    try {
+      const syncTargetId = booking.id || booking.bookingNumber || booking.refId || booking._id;
+      if (syncTargetId && bookingService?.assign) {
+        await bookingService.assign(syncTargetId, {
+          driverId: driverObj.id,
+          driverName: dName,
+          driverPhone: driverObj.phone,
+          vehicleId: veh?.id,
+          driverAssignmentStatus: 'Accepted',
+          tripStatus: 'Confirmed',
+          vendorAppAssignmentStatus: 'Allocated by Vendor'
+        });
+      }
+    } catch (err) {
+      console.warn('[TripContext] Server assign sync error:', err.message);
+    }
+
+    // 3. Push Priority Notification to Admin
+    pushAdminNotification({
+      title: `Driver Allocated by Vendor - Booking #${booking.bookingNumber || booking.id}`,
+      message: `Vendor ${booking.assignedVendorName || 'Partner'} has allocated driver ${dName} (${driverObj.phone}) with vehicle ${vName}. Trip is confirmed.`,
+      category: 'Dispatch'
+    });
+
+    toast.success(`Driver ${dName} allocated! Confirmation notification pushed to Admin.`);
+    return true;
+  }, [bookings, vehicles, drivers, pushAdminNotification, toast]);
+
+
   // --- 3. DRIVER ACCEPT TRIP ---
   const acceptTripAssignment = useCallback((targetId) => {
     if (!targetId) return false;
