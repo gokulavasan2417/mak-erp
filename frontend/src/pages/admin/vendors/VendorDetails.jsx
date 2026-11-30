@@ -204,7 +204,7 @@ export function VendorDetails() {
               <div>
                 <span style={{ fontSize: '0.75rem', color: '#64748b', display: 'block' }}>Phone & Mobile</span>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.9rem', fontWeight: 600, color: '#2C3480' }}>
-                  <Phone size={14} /> {vendor.phone || 'N/A'}
+                  <Phone size={14} /> {vendor.phone || vendor.mobile || vendor.mobileNumber || 'N/A'}
                 </div>
               </div>
 
@@ -251,23 +251,35 @@ export function VendorDetails() {
               <div>
                 <span style={{ fontSize: '0.75rem', color: '#64748b', display: 'block' }}>Account Holder</span>
                 <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#1e293b' }}>
-                  {vendor.bankDetails?.accountName || vendor.businessName}
+                  {vendor.bankDetails?.accountHolderName || vendor.bankDetails?.accountName || vendor.companyName || vendor.businessName || vendor.name}
                 </span>
               </div>
 
               <div>
                 <span style={{ fontSize: '0.75rem', color: '#64748b', display: 'block' }}>Account Number</span>
                 <span style={{ fontSize: '0.9rem', fontWeight: 700, color: '#0f172a', fontFamily: 'monospace' }}>
-                  {vendor.bankDetails?.accountNumber || '921020045512349'}
+                  {vendor.bankDetails?.accountNumber || '—'}
                 </span>
               </div>
 
               <div>
                 <span style={{ fontSize: '0.75rem', color: '#64748b', display: 'block' }}>IFSC Code</span>
                 <span style={{ fontSize: '0.85rem', fontWeight: 700, color: '#2C3480', fontFamily: 'monospace' }}>
-                  {vendor.bankDetails?.ifscCode || 'HDFC0001244'}
+                  {vendor.bankDetails?.ifscCode || '—'}
                 </span>
               </div>
+
+              {(vendor.bankDetails?.upiId || vendor.bankDetails?.upi) && (
+                <div style={{ padding: '0.65rem 0.75rem', backgroundColor: '#f0fdf4', borderRadius: '8px', border: '1px solid #bbf7d0', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <CreditCard size={15} style={{ color: '#16a34a', flexShrink: 0 }} />
+                  <div>
+                    <span style={{ fontSize: '0.7rem', color: '#16a34a', display: 'block', fontWeight: 600 }}>Settlement UPI ID</span>
+                    <span style={{ fontSize: '0.85rem', fontWeight: 700, color: '#15803d', fontFamily: 'monospace' }}>
+                      {vendor.bankDetails?.upiId || vendor.bankDetails?.upi}
+                    </span>
+                  </div>
+                </div>
+              )}
             </CardBody>
           </Card>
         </div>

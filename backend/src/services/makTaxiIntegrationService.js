@@ -88,7 +88,8 @@ export async function syncVendorFromTaxiApp(vendorData, tenantId = 'mak-tours') 
   }
 
   const companyName = (vendorData.companyName || vendorData.businessName || vendorData.name || '').trim();
-  const phone = (vendorData.phone || vendorData.mobileNumber || '').trim();
+  // Accept 'mobile' (vendor app field), 'phone', or 'mobileNumber'
+  const phone = (vendorData.phone || vendorData.mobile || vendorData.mobileNumber || '').trim();
 
   if (!companyName) {
     throw new Error('Missing required field: companyName or businessName is required');
@@ -137,7 +138,18 @@ export async function syncVendorFromTaxiApp(vendorData, tenantId = 'mak-tours') 
     if (vendorData.bankDetails) {
       existingVendor.bankDetails = {
         ...existingVendor.bankDetails,
-        ...vendorData.bankDetails
+        ...vendorData.bankDetails,
+        // Normalise field names: vendor app sends 'accountHolderName', ERP model uses same key
+        accountHolderName:
+          vendorData.bankDetails.accountHolderName ||
+          vendorData.bankDetails.accountName ||
+          existingVendor.bankDetails?.accountHolderName ||
+          '',
+        upiId:
+          vendorData.bankDetails.upiId ||
+          vendorData.bankDetails.upi ||
+          existingVendor.bankDetails?.upiId ||
+          '',
       };
     }
     if (externalVendorId && !existingVendor.externalVendorId) {
@@ -186,7 +198,17 @@ export async function syncVendorFromTaxiApp(vendorData, tenantId = 'mak-tours') 
     fleetCount: Number(vendorData.totalVehiclesAttached || vendorData.fleetCount || 0),
     driversCount: Number(vendorData.driversCount || 0),
     rating: Number(vendorData.rating || 5.0),
-    bankDetails: vendorData.bankDetails || {},
+    bankDetails: {
+      ...(vendorData.bankDetails || {}),
+      accountHolderName:
+        (vendorData.bankDetails?.accountHolderName ||
+          vendorData.bankDetails?.accountName ||
+          ''),
+      upiId:
+        (vendorData.bankDetails?.upiId ||
+          vendorData.bankDetails?.upi ||
+          ''),
+    },
     documents: vendorData.documents || {},
     avatar: vendorData.avatar || '',
     status: vendorData.status || 'Active',
