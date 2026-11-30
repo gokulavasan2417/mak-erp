@@ -256,6 +256,7 @@ export function BookingDetails() {
   // Cancellation Modal
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('Client requested cancellation');
+  const [customCancelReason, setCustomCancelReason] = useState('');
 
   // Collect Payment Modal
   const [isCollectPaymentOpen, setIsCollectPaymentOpen] = useState(false);
@@ -2037,7 +2038,10 @@ export function BookingDetails() {
                 if (cancelBooking) {
                   const targetCancelId = booking.id || booking.bookingNumber || booking.refId;
                   const paid = parseFloat(booking.amountPaid !== undefined && booking.amountPaid !== null ? booking.amountPaid : (booking.advancePaid || booking.advancePayment || 0)) || 0;
-                  const success = await cancelBooking(targetCancelId, cancelReason);
+                  const finalReason = cancelReason === 'Other'
+                    ? (customCancelReason.trim() || 'Other / Admin Discretion')
+                    : cancelReason;
+                  const success = await cancelBooking(targetCancelId, finalReason);
                   if (success) {
                     setRemoteBooking((prev) => ({
                       ...(prev || booking),
@@ -2045,11 +2049,12 @@ export function BookingDetails() {
                       status: 'Cancelled',
                       tripStatus: 'Cancelled',
                       driverAssignmentStatus: 'Cancelled',
-                      cancelReason,
+                      cancelReason: finalReason,
                       refundDue: paid,
                       refundStatus: paid > 0 ? 'Refund Due' : 'None'
                     }));
                     setIsCancelModalOpen(false);
+                    setCustomCancelReason('');
                   }
                 }
               }}
@@ -2114,12 +2119,38 @@ export function BookingDetails() {
             >
               <option value="Client requested cancellation">Client requested cancellation</option>
               <option value="Customer Change of Plans">Customer Change of Plans</option>
+              <option value="Customer Emergency Reschedule">Customer Emergency Reschedule</option>
               <option value="Vehicle Mechanical Breakdown">Vehicle Mechanical Breakdown</option>
               <option value="Driver Unavailability">Driver Unavailability</option>
               <option value="Flight / Train Cancelled">Flight / Train Cancelled</option>
               <option value="Severe Weather / Ghat Road Block">Severe Weather / Ghat Road Block</option>
               <option value="Payment Verification Failed">Payment Verification Failed</option>
+              <option value="Other">Other (Type custom reason below)</option>
             </select>
+
+            {cancelReason === 'Other' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', marginTop: '0.5rem' }}>
+                <label style={{ fontSize: '0.75rem', fontWeight: 600, color: '#475569' }}>
+                  Specify Reason:
+                </label>
+                <textarea
+                  rows={3}
+                  value={customCancelReason}
+                  onChange={(e) => setCustomCancelReason(e.target.value)}
+                  placeholder="Type the specific reason for cancellation..."
+                  style={{
+                    padding: '0.625rem 0.75rem',
+                    borderRadius: '8px',
+                    border: '1px solid #94a3b8',
+                    fontSize: '0.8125rem',
+                    fontFamily: 'inherit',
+                    resize: 'vertical',
+                    width: '100%',
+                    outline: 'none'
+                  }}
+                />
+              </div>
+            )}
           </div>
         </div>
       </Modal>

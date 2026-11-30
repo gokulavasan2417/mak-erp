@@ -215,7 +215,8 @@ export function BookingList() {
   const [selectedVehicleId, setSelectedVehicleId] = useState('');
 
   const [cancelModalBooking, setCancelModalBooking] = useState(null);
-  const [cancelReason, setCancelReason] = useState('Client request');
+  const [cancelReason, setCancelReason] = useState('Customer Emergency Reschedule');
+  const [customCancelReason, setCustomCancelReason] = useState('');
 
   // Filtered & Sorted bookings
   const filteredBookings = useMemo(() => {
@@ -464,8 +465,12 @@ export function BookingList() {
 
   const handleCancelSubmit = () => {
     if (cancelModalBooking) {
-      cancelBooking(cancelModalBooking.id, cancelReason);
+      const finalReason = cancelReason === 'Other'
+        ? (customCancelReason.trim() || 'Other / Admin Discretion')
+        : cancelReason;
+      cancelBooking(cancelModalBooking.id, finalReason);
       setCancelModalBooking(null);
+      setCustomCancelReason('');
     }
   };
 
@@ -1948,15 +1953,45 @@ export function BookingList() {
               padding: '0.625rem 0.75rem',
               borderRadius: '8px',
               border: '1px solid var(--border-medium, #cbd5e1)',
-              fontSize: '0.8125rem'
+              fontSize: '0.8125rem',
+              width: '100%',
+              backgroundColor: '#ffffff'
             }}
           >
             <option value="Customer Emergency Reschedule">Customer Emergency Reschedule</option>
+            <option value="Customer Change of Plans">Customer Change of Plans</option>
             <option value="Duplicate Reservation">Duplicate Reservation</option>
             <option value="Flight / Train Cancelled">Flight / Train Cancelled</option>
             <option value="Severe Weather / Ghat Road Block">Severe Weather / Ghat Road Block</option>
+            <option value="Vehicle Mechanical Breakdown">Vehicle Mechanical Breakdown</option>
+            <option value="Driver Unavailability">Driver Unavailability</option>
             <option value="Payment Verification Failed">Payment Verification Failed</option>
+            <option value="Other">Other (Type custom reason below)</option>
           </select>
+
+          {cancelReason === 'Other' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', marginTop: '0.25rem' }}>
+              <label style={{ fontSize: '0.75rem', fontWeight: 600, color: '#475569' }}>
+                Specify Reason:
+              </label>
+              <textarea
+                rows={3}
+                value={customCancelReason}
+                onChange={(e) => setCustomCancelReason(e.target.value)}
+                placeholder="Type the specific reason for cancellation..."
+                style={{
+                  padding: '0.625rem 0.75rem',
+                  borderRadius: '8px',
+                  border: '1px solid #94a3b8',
+                  fontSize: '0.8125rem',
+                  fontFamily: 'inherit',
+                  resize: 'vertical',
+                  width: '100%',
+                  outline: 'none'
+                }}
+              />
+            </div>
+          )}
         </div>
       </Modal>
 
