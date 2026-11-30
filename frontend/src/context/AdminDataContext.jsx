@@ -864,14 +864,25 @@ export function AdminDataProvider({ children }) {
     toast.success(`Vendor details updated!`);
   };
 
-  const updateVendorStatus = (id, status) => {
+  const updateVendorStatus = async (id, status, extraFields = {}) => {
+    const payload = { status, ...extraFields };
     setVendors((prev) =>
-      prev.map((v) => (v.id === id ? { ...v, status } : v))
+      prev.map((v) =>
+        v.id === id || v.vendorId === id || v._id === id ? { ...v, ...payload } : v
+      )
     );
     if (vendorService?.update) {
-      vendorService.update(id, { status }).catch(() => {});
+      try {
+        await vendorService.update(id, payload);
+      } catch (err) {
+        console.warn('Vendor status update sync error:', err.message);
+      }
     }
-    toast.info(`Vendor status set to ${status}`);
+    toast.success(
+      status === 'Active' || status === 'APPROVED'
+        ? 'Vendor approved and synced!'
+        : `Vendor status set to ${status}`
+    );
   };
 
   const deleteVendor = async (id) => {

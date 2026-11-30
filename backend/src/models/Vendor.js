@@ -44,10 +44,14 @@ const vendorSchema = new mongoose.Schema(
     avatar: { type: String, default: '' },
     source: { type: String, default: 'ERP', enum: ['ERP', 'MAK_TAXI_APP', 'MANUAL', 'EXTERNAL'] },
     externalVendorId: { type: String, sparse: true, index: true },
-    appRegistrationStatus: { type: String, default: 'Approved', enum: ['Approved', 'Pending', 'Rejected'] },
+    appRegistrationStatus: { type: String, default: 'Approved', enum: ['Approved', 'Pending', 'Rejected', 'APPROVED', 'PENDING', 'REJECTED'] },
     syncedFromAppAt: { type: Date, default: null },
     lastSyncedAt: { type: Date, default: null },
-    status: { type: String, default: 'Active', enum: ['Active', 'Pending Verification', 'Suspended', 'Inactive'] }
+    status: {
+      type: String,
+      default: 'Active',
+      enum: ['Active', 'Pending Verification', 'Suspended', 'Inactive', 'PENDING', 'UNDER_REVIEW', 'APPROVED', 'REJECTED', 'SUSPENDED']
+    }
   },
   {
     timestamps: true,

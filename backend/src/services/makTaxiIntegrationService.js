@@ -669,3 +669,75 @@ export async function allocateDriverAndVehicleFromTaxiApp(bookingIdentifier, all
     message: `Driver ${enrichedDriverObj.name} and Vehicle ${cleanRegNo} successfully allocated to Booking #${booking.bookingNumber || booking.refId} in MAK Journey ERP`
   };
 }
+
+/**
+ * 4. OUTBOUND VENDOR APPROVAL / STATUS SYNC
+ * Notifies MAK TAXI Vendor Backend when an admin approves/rejects a vendor in ERP
+ */
+export async function notifyVendorStatusToTaxiApp(vendor, status, rejectionReason = '') {
+  const webhookUrl = (INTEGRATION_CONFIG.webhookUrl || '').trim();
+  if (!webhookUrl) {
+    console.log(`[MAK TAXI Integration] MAK_TAXI_WEBHOOK_URL not configured; skipping vendor status sync for ${vendor?.vendorId || vendor?.id}`);
+    return { status: 'skipped', message: 'MAK_TAXI_WEBHOOK_URL not configured' };
+  }
+
+  const normalized = (status || '').toString().trim().toUpperCase();
+  const isApproved = normalized === 'ACTIVE' || normalized === 'APPROVED';
+  const isRejected = normalized === 'INACTIVE' || normalized === 'REJECTED';
+  const appStatus = isApproved ? 'APPROVED' : isRejected ? 'REJECTED' : normalized || 'PENDING';
+  const eventType = isApproved
+    ? 'VENDOR_APPROVED'
+    : isRejected
+      ? 'VENDOR_REJECTED'
+      : 'VENDOR_STATUS_UPDATED';
+
+  const timestamp = new Date().toISOString();
+  const payload = {
+    eventId: `evt_vendor_${vendor?.vendorId || vendor?.id || Date.now()}_${Date.now()}`,
+    eventType,
+    externalVendorId: vendor?.externalVendorId || vendor?.vendorId || vendor?.id || '',
+    vendorId: vendor?.vendorId || vendor?.id || '',
+    status: appStatus,
+    rejectionReason: rejectionReason || '',
+    adminName: 'MAK Journey Admin ERP',
+    timestamp,
+  };
+
+  const payloadString = JSON.stringify(payload);
+  const signature = crypto
+    .createHmac('sha256', INTEGRATION_CONFIG.webhookSecret)
+    .update(payloadString)
+    .digest('hex');
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), INTEGRATION_CONFIG.timeoutMs);
+
+  try {
+    const response = await fetch(webhookUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-API-Key': INTEGRATION_CONFIG.apiKey,
+        'X-MAK-TAXI-API-KEY': INTEGRATION_CONFIG.apiKey,
+        'X-MAK-ERP-Signature': signature,
+        'X-Timestamp': timestamp,
+      },
+      body: payloadString,
+      signal: controller.signal,
+    });
+    clearTimeout(timeout);
+
+    const data = await response.json().catch(() => null);
+    if (!response.ok) {
+      console.warn(`[MAK TAXI Integration] Vendor status sync returned ${response.status}:`, data?.message || response.statusText);
+      return { status: 'failed', httpStatus: response.status, data };
+    }
+
+    console.log(`[MAK TAXI Integration] Synced vendor ${payload.externalVendorId} status (${appStatus}) to MAK TAXI App`);
+    return { status: 'success', data };
+  } catch (err) {
+    clearTimeout(timeout);
+    console.warn(`[MAK TAXI Integration] Failed to notify MAK TAXI webhook for vendor ${payload.externalVendorId}:`, err.message);
+    return { status: 'failed', error: err.message };
+  }
+}

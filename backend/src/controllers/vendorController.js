@@ -3,6 +3,7 @@
 import { Vendor } from '../models/Vendor.js';
 import { Vehicle } from '../models/Vehicle.js';
 import { buildTenantQuery, mergeTenantFilter } from '../middleware/tenantMiddleware.js';
+import { notifyVendorStatusToTaxiApp } from '../services/makTaxiIntegrationService.js';
 
 export const vendorController = {
   getAll: async (req, res, next) => {
@@ -95,14 +96,32 @@ export const vendorController = {
         ? mergeTenantFilter(tenantQuery, specificFilter)
         : specificFilter;
 
+      const updatePayload = { ...req.body };
+      if (updatePayload.status) {
+        const upper = String(updatePayload.status).trim().toUpperCase();
+        if (upper === 'APPROVED' || upper === 'ACTIVE') {
+          updatePayload.status = 'Active';
+          updatePayload.appRegistrationStatus = 'Approved';
+        } else if (upper === 'REJECTED' || upper === 'INACTIVE') {
+          updatePayload.status = 'Inactive';
+          updatePayload.appRegistrationStatus = 'Rejected';
+        }
+      }
+
       const updated = await Vendor.findOneAndUpdate(
         findQuery,
-        { $set: req.body },
+        { $set: updatePayload },
         { returnDocument: 'after', runValidators: true }
       );
 
       if (!updated) {
         return res.status(404).json({ status: 'error', message: 'Vendor not found' });
+      }
+
+      if (req.body.status) {
+        notifyVendorStatusToTaxiApp(updated, updated.status, req.body.rejectionReason).catch((e) => {
+          console.warn('[VendorController] Non-blocking vendor status sync error:', e.message);
+        });
       }
 
       return res.status(200).json({ status: 'success', data: updated });

@@ -1,5 +1,5 @@
 // MAK Tours & Travels ERP - Vendor Partner Profile & Payout Ledger
-import React from 'react';
+import React, { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -16,7 +16,8 @@ import {
   AlertCircle,
   FileCheck,
   ShieldCheck,
-  Landmark
+  Landmark,
+  CheckCircle
 } from 'lucide-react';
 import { Card, CardHeader, CardBody } from '../../../components/ui/Card';
 import { Button } from '../../../components/ui/Button';
@@ -26,7 +27,8 @@ import { useAdminData } from '../../../context/AdminDataContext';
 export function VendorDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { vendors = [], vehicles = [], payments = [] } = useAdminData();
+  const { vendors = [], vehicles = [], payments = [], updateVendorStatus } = useAdminData();
+  const [approving, setApproving] = useState(false);
 
   const formatInr = (val) => {
     const num = Number(val);
@@ -54,6 +56,23 @@ export function VendorDetails() {
   const attachedVehicles = vehicles.filter(
     (veh) => veh.ownership === 'Attached' || (veh.vendorId && veh.vendorId === vendor.id)
   );
+
+  const normalizedStatus = (vendor.status || '').toString().trim().toLowerCase();
+  const isApproved = normalizedStatus === 'active' || normalizedStatus === 'approved';
+
+  const handleApproveVendor = async () => {
+    if (approving || !updateVendorStatus) return;
+    try {
+      setApproving(true);
+      await updateVendorStatus(
+        vendor.id || vendor.vendorId || vendor._id,
+        'Active',
+        { appRegistrationStatus: 'Approved' }
+      );
+    } finally {
+      setApproving(false);
+    }
+  };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem', maxWidth: '1200px', margin: '0 auto' }}>
@@ -101,7 +120,19 @@ export function VendorDetails() {
           </div>
         </div>
 
-        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+          {!isApproved && (
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={approving}
+              style={{ backgroundColor: '#16a34a', borderColor: '#16a34a', color: '#ffffff' }}
+              onClick={handleApproveVendor}
+            >
+              <CheckCircle size={15} style={{ marginRight: '0.35rem' }} />
+              {approving ? 'Approving...' : 'Approve Vendor'}
+            </Button>
+          )}
           <Button
             variant="outline"
             size="sm"
