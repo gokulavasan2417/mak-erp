@@ -1157,6 +1157,141 @@ export function TripProvider({ children }) {
     }
   }, [bookings]);
 
+  // Helper to parse trip date and optional pickup time
+  const parseTripDate = (dateStr, timeStr = '') => {
+    if (!dateStr) return null;
+    let d = new Date(dateStr);
+    if (!isNaN(d.getTime())) {
+      if (timeStr) {
+        const match = String(timeStr).match(/(\d+):(\d+)\s*(AM|PM)?/i);
+        if (match) {
+          let hours = parseInt(match[1], 10);
+          const mins = parseInt(match[2], 10);
+          const meridiem = match[3] ? match[3].toUpperCase() : null;
+          if (meridiem === 'PM' && hours < 12) hours += 12;
+          if (meridiem === 'AM' && hours === 12) hours = 0;
+          d.setHours(hours, mins, 0, 0);
+        }
+      }
+      return d;
+    }
+    const parts = String(dateStr).split(/[-/]/);
+    if (parts.length === 3) {
+      let day = parseInt(parts[0], 10);
+      let month = parseInt(parts[1], 10) - 1;
+      let year = parseInt(parts[2], 10);
+      if (year < 100) year += 2000;
+      d = new Date(year, month, day);
+      if (!isNaN(d.getTime())) {
+        if (timeStr) {
+          const match = String(timeStr).match(/(\d+):(\d+)\s*(AM|PM)?/i);
+          if (match) {
+            let hours = parseInt(match[1], 10);
+            const mins = parseInt(match[2], 10);
+            const meridiem = match[3] ? match[3].toUpperCase() : null;
+            if (meridiem === 'PM' && hours < 12) hours += 12;
+            if (meridiem === 'AM' && hours === 12) hours = 0;
+            d.setHours(hours, mins, 0, 0);
+          }
+        }
+        return d;
+      }
+    }
+    return null;
+  };
+
+  // Monitor unassigned bookings for SLA (>24h since creation or <24h before trip start)
+  useEffect(() => {
+    if (!Array.isArray(bookings) || bookings.length === 0) return;
+
+    const now = Date.now();
+    const twentyFourHoursMs = 24 * 60 * 60 * 1000;
+
+    bookings.forEach((b) => {
+      if (b.bookingStatus === 'Cancelled' || b.bookingStatus === 'Completed' || b.bookingStatus === 'Rejected') return;
+
+      const hasVehicle = Boolean(
+        b.assignedVehicleReg ||
+        b.vehicleId ||
+        b.assignedVehicle?.regNo ||
+        b.assignedVehicle?.id
+      );
+      const hasDriver = Boolean(
+        b.driverId ||
+        b.driverName ||
+        b.assignedDriverId ||
+        b.assignedDriverName ||
+        b.assignedDriver?.id
+      );
+
+      if (hasVehicle && hasDriver) return;
+
+      const bookingId = b.bookingNumber || b.refId || b.id || '';
+      const customer = b.customerName || b.fullName || b.name || 'Customer';
+
+      // 1. Booking created > 24 hours ago and still unassigned
+      const bookingCreatedAt = b.createdAt ? new Date(b.createdAt).getTime() : null;
+      if (bookingCreatedAt && (now - bookingCreatedAt) >= twentyFourHoursMs) {
+        setAdminNotifications((prev) => {
+          const alreadyExists = prev.some(
+            (n) => n.bookingId === bookingId && n.category === 'Unassigned Booking Alert' && /24h SLA/i.test(n.title)
+          );
+          if (alreadyExists) return prev;
+
+          const hoursPending = Math.floor((now - bookingCreatedAt) / (60 * 60 * 1000));
+          const newNotif = {
+            id: `NOTIF-SLA-${Date.now().toString().slice(-4)}-${Math.floor(Math.random() * 1000)}`,
+            title: `CRITICAL: Booking #${bookingId} Unassigned (>24h SLA Breached)`,
+            message: `Booking #${bookingId} for ${customer} was placed ${hoursPending}h ago without driver or vehicle allocation. Immediate assignment required!`,
+            description: `Route: ${b.fromLocation || 'Pickup'} -> ${b.toLocation || 'Drop'} • Travel Date: ${b.travelDate || b.pickupDate || 'TBD'}`,
+            category: 'Unassigned Booking Alert',
+            priority: 'High',
+            bookingId,
+            actionUrl: `/admin/bookings/${b.id || bookingId}`,
+            actionLink: `/admin/bookings/${b.id || bookingId}`,
+            unread: true,
+            isRead: false,
+            createdAt: new Date().toISOString(),
+            timestamp: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })
+          };
+          return [newNotif, ...prev];
+        });
+      }
+
+      // 2. Trip starts in < 24 hours and still unassigned
+      const tripDate = parseTripDate(b.travelDate || b.pickupDate, b.pickupTime);
+      if (tripDate) {
+        const timeUntilTrip = tripDate.getTime() - now;
+        if (timeUntilTrip > 0 && timeUntilTrip <= twentyFourHoursMs) {
+          setAdminNotifications((prev) => {
+            const alreadyExists = prev.some(
+              (n) => n.bookingId === bookingId && n.category === 'Unassigned Booking Alert' && /Starts in <24h/i.test(n.title)
+            );
+            if (alreadyExists) return prev;
+
+            const hoursUntil = Math.max(1, Math.round(timeUntilTrip / (60 * 60 * 1000)));
+            const newNotif = {
+              id: `NOTIF-DEPART-${Date.now().toString().slice(-4)}-${Math.floor(Math.random() * 1000)}`,
+              title: `URGENT: Booking #${bookingId} Starts in <24h (No Driver/Vehicle)`,
+              message: `Booking #${bookingId} for ${customer} departs in ~${hoursUntil} hours (${b.travelDate || b.pickupDate}) but vehicle/driver allocation is incomplete!`,
+              description: `Route: ${b.fromLocation || 'Pickup'} to ${b.toLocation || 'Destination'} • Passengers: ${b.passengers || 1}`,
+              category: 'Unassigned Booking Alert',
+              priority: 'High',
+              bookingId,
+              actionUrl: `/admin/bookings/${b.id || bookingId}`,
+              actionLink: `/admin/bookings/${b.id || bookingId}`,
+              unread: true,
+              isRead: false,
+              createdAt: new Date().toISOString(),
+              timestamp: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true })
+            };
+            return [newNotif, ...prev];
+          });
+        }
+      }
+    });
+  }, [bookings]);
+
   // Synchronize across browser tabs (native storage event fires exclusively in other tabs)
   useEffect(() => {
     const handleSync = (e) => {

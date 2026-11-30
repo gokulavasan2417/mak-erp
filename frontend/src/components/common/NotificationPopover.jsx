@@ -171,9 +171,16 @@ export function NotificationPopover({ portal = 'admin' }) {
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '0.25rem' }}>
-                    <h5 style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-main)', margin: 0 }}>
-                      {item.title}
-                    </h5>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                      <h5 style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-main)', margin: 0 }}>
+                        {item.title}
+                      </h5>
+                      {(String(item.priority).toLowerCase() === 'high' || item.category === 'Unassigned Booking Alert') && (
+                        <span style={{ fontSize: '0.625rem', fontWeight: 700, padding: '0.05rem 0.35rem', borderRadius: '4px', backgroundColor: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca' }}>
+                          High
+                        </span>
+                      )}
+                    </div>
                     <span style={{ fontSize: '0.6875rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.125rem' }}>
                       <Clock size={10} /> {(item.time && String(item.time).trim()) || (item.timestamp && String(item.timestamp).trim()) || (item.createdAt ? new Date(item.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Just now')}
                     </span>

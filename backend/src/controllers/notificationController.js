@@ -2,6 +2,7 @@
 // Collection: notifications
 import { Notification } from '../models/Notification.js';
 import { db } from '../config/db.js';
+import { checkUnassignedBookingsSLA } from '../services/bookingSlaAlertService.js';
 
 function formatTimestamp(d = new Date()) {
   const dateObj = d instanceof Date ? d : new Date(d);
@@ -18,6 +19,9 @@ function formatTimestamp(d = new Date()) {
 export const notificationController = {
   getAll: async (req, res, next) => {
     try {
+      // Trigger non-blocking SLA check so notifications are always up-to-date
+      checkUnassignedBookingsSLA().catch(() => {});
+
       const { portal, category, unreadOnly } = req.query;
       const tenantQuery = req.tenantQuery || (req.tenantId ? { tenantId: req.tenantId } : {});
       const query = { ...tenantQuery };

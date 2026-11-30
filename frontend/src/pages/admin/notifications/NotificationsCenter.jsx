@@ -38,7 +38,9 @@ export function NotificationsCenter() {
   const filteredNotifications = useMemo(() => {
     return notifications.filter((n) => {
       const matchCategory = categoryFilter === 'All' || n.category === categoryFilter;
-      const matchPriority = priorityFilter === 'All' || n.priority === priorityFilter;
+      const nPriority = String(n.priority || '').toLowerCase();
+      const fPriority = String(priorityFilter).toLowerCase();
+      const matchPriority = priorityFilter === 'All' || nPriority === fPriority || (fPriority === 'high' && (nPriority === 'high' || n.category === 'Unassigned Booking Alert'));
       const matchUnread = !onlyUnread || n.unread;
 
       return matchCategory && matchPriority && matchUnread;
@@ -52,6 +54,8 @@ export function NotificationsCenter() {
       case 'New Booking':
       case 'Upcoming Trips':
         return <Calendar size={18} style={{ color: '#2C3480' }} />;
+      case 'Unassigned Booking Alert':
+        return <AlertCircle size={18} style={{ color: '#dc2626' }} />;
       case 'Payment Received':
       case 'Pending Payments':
         return <CreditCard size={18} style={{ color: '#16a34a' }} />;
@@ -263,7 +267,7 @@ export function NotificationsCenter() {
                     >
                       {ntf.category}
                     </span>
-                    {ntf.priority === 'high' && (
+                    {(String(ntf.priority).toLowerCase() === 'high' || ntf.priority === 'High' || ntf.category === 'Unassigned Booking Alert') && (
                       <span
                         style={{
                           fontSize: '0.7rem',
@@ -271,7 +275,8 @@ export function NotificationsCenter() {
                           padding: '0.1rem 0.45rem',
                           borderRadius: '4px',
                           backgroundColor: '#fef2f2',
-                          color: '#dc2626'
+                          color: '#dc2626',
+                          border: '1px solid #fecaca'
                         }}
                       >
                         High Priority

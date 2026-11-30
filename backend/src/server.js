@@ -5,6 +5,7 @@ import mongoose from 'mongoose';
 import app from './app.js';
 import { connectDB, getDbStatus, startBackgroundReconnect } from './config/db.js';
 import { bootstrapDatabaseIntegrity } from './services/dbBootstrapService.js';
+import { startBookingSlaMonitoring } from './services/bookingSlaAlertService.js';
 
 // Load environment variables reliably from backend/.env
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -44,6 +45,9 @@ async function startServer() {
 
     // Automatically verify database records and ensure complete multi-tenant integrity
     await bootstrapDatabaseIntegrity();
+
+    // Start background SLA monitoring for unassigned bookings (>24h since creation or <24h before trip start)
+    startBookingSlaMonitoring(15);
 
     serverInstance = app.listen(PORT, () => {
       console.log(`[MAK-ERP Server] Running online on http://localhost:${PORT}`);
