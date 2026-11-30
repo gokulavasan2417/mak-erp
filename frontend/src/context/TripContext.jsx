@@ -4000,17 +4000,27 @@ export function TripProvider({ children }) {
     // Persist cancellation to MongoDB Atlas
     const syncCancelId = booking.refId || booking.bookingNumber || booking.id || booking._id;
     if (syncCancelId && bookingService?.cancel) {
+      const refundStatusValue = userPaidAmount > 0 ? 'Refund Due' : 'No Payment';
       try {
-        await bookingService.cancel(syncCancelId, cancelReason);
+        await bookingService.cancel(syncCancelId, cancelReason, {
+          cancelledBy: 'Admin',
+          refundAmount: userPaidAmount,
+          refundDue: userPaidAmount,
+          refundStatus: refundStatusValue,
+          cancellationFee: 0
+        });
       } catch (err) {
         if (bookingService?.updateStatus) {
           try {
             await bookingService.updateStatus(syncCancelId, 'Cancelled', {
               cancelReason,
               tripStatus: 'Cancelled',
+              cancelledBy: 'Admin',
+              cancelledAt: new Date().toISOString(),
               refundDue: userPaidAmount,
-              refundStatus: userPaidAmount > 0 ? 'Refund Due' : 'None',
-              refundAmount: userPaidAmount
+              refundStatus: refundStatusValue,
+              refundAmount: userPaidAmount,
+              cancellationFee: 0
             });
           } catch {}
         }

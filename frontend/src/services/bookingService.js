@@ -56,8 +56,8 @@ export const bookingService = {
   /**
    * Cancel booking
    */
-  async cancel(id, reason = '') {
-    return apiClient.post(`/bookings/${id}/cancel`, { reason });
+  async cancel(id, reason = '', extraData = {}) {
+    return apiClient.post(`/bookings/${id}/cancel`, { reason, ...extraData });
   },
 
   /**

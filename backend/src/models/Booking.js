@@ -145,7 +145,19 @@ const bookingSchema = new mongoose.Schema(
     invoice: { type: mongoose.Schema.Types.Mixed, default: null },
     notes: { type: String, default: '' },
     confirmedAt: { type: Date, default: Date.now },
-    completedAt: { type: Date, default: null }
+    completedAt: { type: Date, default: null },
+    // Cancellation fields
+    cancelledBy: { type: String, default: '' },
+    cancelledAt: { type: Date, default: null },
+    cancelReason: { type: String, default: '' },
+    refundDue: { type: Number, default: 0 },
+    refundStatus: {
+      type: String,
+      default: 'None',
+      enum: ['None', 'No Payment', 'Refund Due', 'Refund Pending', 'Refunded']
+    },
+    refundAmount: { type: Number, default: 0 },
+    cancellationFee: { type: Number, default: 0 }
   },
   {
     timestamps: true,

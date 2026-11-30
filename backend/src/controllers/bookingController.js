@@ -314,7 +314,7 @@ export const bookingController = {
       let toLocation = (rawBody.toLocation || rawBody.destination || rawBody.dropLocation || '').trim();
 
       if ((!pickupLocation || !toLocation) && rawBody.route) {
-        const parts = String(rawBody.route).includes('–') ? String(rawBody.route).split('–') : String(rawBody.route).split('-');
+        const parts = String(rawBody.route).includes('â€“') ? String(rawBody.route).split('â€“') : String(rawBody.route).split('-');
         if (!pickupLocation && parts[0]) pickupLocation = parts[0].trim();
         if (!toLocation && parts[1]) toLocation = parts[1].trim();
       }
@@ -462,7 +462,7 @@ export const bookingController = {
         balanceDue,
         balanceAmount: balanceDue,
         paymentOption: rawBody.paymentOption || (advancePaid === 0 ? 'Pay on Departure' : advancePaid >= pricing ? 'Fully Paid' : 'Partial Advance'),
-        paymentType: rawBody.paymentType || (advancePaid === 0 ? 'Book at ₹0 (Pay on Departure)' : advancePaid >= pricing ? 'Full Payment (100% Settled)' : 'Partial Advance Payment'),
+        paymentType: rawBody.paymentType || (advancePaid === 0 ? 'Book at â‚¹0 (Pay on Departure)' : advancePaid >= pricing ? 'Full Payment (100% Settled)' : 'Partial Advance Payment'),
         paymentStatus: rawBody.paymentStatus || (advancePaid === 0 ? 'Pending' : advancePaid >= pricing ? 'Paid' : 'Partially Paid'),
         vehicleId: targetVehicleId || '',
         vehicleName: rawBody.vehicleName || '',
@@ -851,7 +851,7 @@ export const bookingController = {
       const timelineEntry = {
         id: `TL-${Date.now()}`,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        event: `Vehicle Assigned: ${vDisplay} & Driver Assigned: ${dDisplay} (Compensation: ₹${Number(driverCompensationAmount || 0).toLocaleString('en-IN')})`,
+        event: `Vehicle Assigned: ${vDisplay} & Driver Assigned: ${dDisplay} (Compensation: â‚¹${Number(driverCompensationAmount || 0).toLocaleString('en-IN')})`,
         actor: 'Operations Admin',
         status: 'Assigned'
       };
@@ -945,7 +945,7 @@ export const bookingController = {
       const timelineEntry = {
         id: `TL-VND-${Date.now()}`,
         timestamp: nowTime,
-        event: `Outstation trip assigned & dispatched to Partner Vendor: ${vendor.companyName || vendor.name} (${vendor.phone}) via MAK TAXI App • ${payoutPct}% Payout (₹${payableAmt.toLocaleString('en-IN')})`,
+        event: `Outstation trip assigned & dispatched to Partner Vendor: ${vendor.companyName || vendor.name} (${vendor.phone}) via MAK TAXI App â€¢ ${payoutPct}% Payout (â‚¹${payableAmt.toLocaleString('en-IN')})`,
         actor: 'Operations Admin',
         status: 'Assigned'
       };
@@ -995,7 +995,7 @@ export const bookingController = {
   cancel: async (req, res, next) => {
     try {
       const { id } = req.params;
-      const { reason = '' } = req.body;
+      const { reason = '', cancelledBy: reqCancelledBy, refundAmount: reqRefundAmount, cancellationFee: reqCancellationFee } = req.body;
       const tenantId = (req.tenantId || req.user?.tenantId || 'mak-tours').toLowerCase().trim();
 
       const orClauses = [{ id }, { refId: id }, { bookingNumber: id }];
@@ -1022,7 +1022,14 @@ export const bookingController = {
         return res.status(404).json({ status: 'error', message: 'Booking not found' });
       }
 
-      // Block cancelling completed trips
+      // Block cancelling already-cancelled or completed trips
+      if (existing.bookingStatus === 'Cancelled' || existing.tripStatus === 'Cancelled') {
+        return res.status(400).json({
+          status: 'error',
+          code: 'ALREADY_CANCELLED',
+          message: 'This booking has already been cancelled.'
+        });
+      }
       if (existing.bookingStatus === 'Completed' || existing.tripStatus === 'Trip Completed' || existing.tripStatus === 'Completed') {
         return res.status(400).json({
           status: 'error',
@@ -1048,6 +1055,30 @@ export const bookingController = {
       existing.notes = reason ? `Cancelled. Reason: ${reason}` : 'Cancelled by Operations Desk';
       existing.assignmentTimeline = existing.assignmentTimeline || [];
       existing.assignmentTimeline.push(timelineEntry);
+
+      // --- Cancellation metadata ---
+      const actorName = reqCancelledBy || req.user?.name || req.user?.email || 'Admin';
+      existing.cancelledBy = actorName;
+      existing.cancelledAt = new Date();
+      existing.cancelReason = reason || 'Cancelled by Operations Desk';
+
+      // --- Refund computation ---
+      const userPaidAmount = parseFloat(existing.amountPaid || existing.advancePaid || existing.advancePayment || 0) || 0;
+      const cancellationFeeValue = parseFloat(reqCancellationFee || 0) || 0;
+      const refundAmountValue = reqRefundAmount !== undefined
+        ? parseFloat(reqRefundAmount) || 0
+        : Math.max(0, userPaidAmount - cancellationFeeValue);
+
+      existing.cancellationFee = cancellationFeeValue;
+      existing.refundAmount = refundAmountValue;
+      existing.refundDue = refundAmountValue;
+      if (userPaidAmount === 0) {
+        existing.refundStatus = 'No Payment';
+      } else if (refundAmountValue > 0) {
+        existing.refundStatus = 'Refund Due';
+      } else {
+        existing.refundStatus = 'None';
+      }
 
       await existing.save();
 

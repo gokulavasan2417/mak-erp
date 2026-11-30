@@ -1,4 +1,4 @@
-// MAK Tours & Travels ERP - Booking Details Page
+﻿// MAK Tours & Travels ERP - Booking Details Page
 // CRITICAL: ONE WAY TRIP MUST NOT EXIST ANYWHERE IN THIS APPLICATION.
 // Incorporates complete trip lifecycle: Driver Assignment, Acceptance Timeline, Vehicle Reservation & Trip Expenses
 
@@ -678,6 +678,50 @@ export function BookingDetails() {
           </div>
         </div>
 
+        {/* Cancellation Summary Alert Banner */}
+        {booking.bookingStatus === 'Cancelled' && (
+          <div style={{
+            backgroundColor: '#FFF1F2',
+            border: '1.5px solid #FECDD3',
+            borderRadius: '12px',
+            padding: '1rem 1.25rem',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.5rem'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 800, color: '#9F1239', fontSize: '0.95rem' }}>
+                <span>✕</span> Booking Cancelled
+              </div>
+              {booking.cancelledAt && (
+                <span style={{ fontSize: '0.78rem', color: '#9F1239', fontWeight: 600 }}>
+                  Cancelled on {formatDateDMY(booking.cancelledAt, true)}
+                </span>
+              )}
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.5rem', fontSize: '0.8125rem', marginTop: '0.25rem' }}>
+              <div>
+                <span style={{ color: '#64748B' }}>Cancellation Reason:</span>
+                <div style={{ fontWeight: 700, color: '#0F172A', marginTop: '0.1rem' }}>
+                  {booking.cancelReason || booking.notes || 'Cancelled by Operations Desk'}
+                </div>
+              </div>
+              <div>
+                <span style={{ color: '#64748B' }}>Cancelled By:</span>
+                <div style={{ fontWeight: 700, color: '#0F172A', marginTop: '0.1rem' }}>
+                  {booking.cancelledBy || 'Operations Admin'}
+                </div>
+              </div>
+              <div>
+                <span style={{ color: '#64748B' }}>Vehicle & Driver Status:</span>
+                <div style={{ fontWeight: 700, color: '#16A34A', marginTop: '0.1rem' }}>
+                  ✓ Released to Available Fleet
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Pricing Summary Box */}
         {(() => {
           const effectiveTotal = Number(booking.totalAmount || booking.pricing || booking.totalFare || booking.fare || 0);
@@ -749,43 +793,32 @@ export function BookingDetails() {
                   </div>
                 </div>
 
-                <div style={{ backgroundColor: '#fffbeb', border: '1px solid #fde68a', borderRadius: '10px', padding: '0.75rem 1rem' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.72rem', fontWeight: 800, color: '#d97706' }}>
-                    <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#d97706' }} />
-                    BALANCE TO BE PAID
+                {booking.bookingStatus === 'Cancelled' ? (
+                  <div style={{
+                    backgroundColor: booking.refundStatus === 'Refunded' ? '#f0fdf4' : booking.refundStatus === 'No Payment' ? '#f8fafc' : '#fff1f2',
+                    border: '1px solid ' + (booking.refundStatus === 'Refunded' ? '#bbf7d0' : booking.refundStatus === 'No Payment' ? '#e2e8f0' : '#fecdd3'),
+                    borderRadius: '10px',
+                    padding: '0.75rem 1rem'
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.72rem', fontWeight: 800, color: booking.refundStatus === 'Refunded' ? '#166534' : booking.refundStatus === 'No Payment' ? '#475569' : '#9f1239' }}>
+                      <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: booking.refundStatus === 'Refunded' ? '#16a34a' : booking.refundStatus === 'No Payment' ? '#94a3b8' : '#f43f5e' }} />
+                      {booking.refundStatus === 'Refunded' ? 'REFUNDED' : booking.refundStatus === 'No Payment' ? 'NO PAYMENT MADE' : 'REFUND PENDING'}
+                    </div>
+                    <div style={{ fontSize: '1.25rem', fontWeight: 900, color: booking.refundStatus === 'Refunded' ? '#15803d' : booking.refundStatus === 'No Payment' ? '#94a3b8' : '#be123c', marginTop: '0.2rem' }}>
+                      {booking.refundStatus === 'No Payment' ? '₹0' : `₹${(booking.refundAmount || booking.refundDue || effectiveAdv || 0).toLocaleString('en-IN')}`}
+                    </div>
+                    <div style={{ fontSize: '0.72rem', fontWeight: 700, color: booking.refundStatus === 'Refunded' ? '#16a34a' : booking.refundStatus === 'No Payment' ? '#94a3b8' : '#be123c', marginTop: '0.15rem' }}>
+                      {booking.refundStatus === 'Refunded' ? '✓ Refund processed' : booking.refundStatus === 'No Payment' ? 'No amount collected' : 'Refund due to customer'}
+                    </div>
+                    {booking.cancellationFee > 0 && (
+                      <div style={{ fontSize: '0.7rem', color: '#b45309', fontWeight: 600, marginTop: '0.25rem' }}>
+                        Cancellation fee: ₹{booking.cancellationFee.toLocaleString('en-IN')}
+                      </div>
+                    )}
                   </div>
-                  <div style={{ fontSize: '1.25rem', fontWeight: 900, color: '#b45309', marginTop: '0.2rem' }}>
-                    ₹{effectiveBal.toLocaleString('en-IN')}
-                  </div>
-                  <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#b45309', marginTop: '0.15rem' }}>
-                    {effectiveBal <= 0
-                      ? '✓ No balance due'
-                      : `₹${effectiveBal.toLocaleString('en-IN')} pending collection`}
-                  </div>
-                  {effectiveBal > 0 && (
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      onClick={() => setIsCollectPaymentOpen(true)}
-                      style={{
-                        backgroundColor: '#16a34a',
-                        borderColor: '#15803d',
-                        color: '#ffffff',
-                        fontWeight: 800,
-                        marginTop: '0.65rem',
-                        width: '100%',
-                        fontSize: '0.8rem',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: '0.4rem',
-                        boxShadow: '0 1px 3px rgba(22, 163, 74, 0.25)'
-                      }}
-                    >
-                      <CheckCircle2 size={15} /> Collect Balance / Mark as Paid
-                    </Button>
-                  )}
-                </div>
+                ) : (
+                  ' + $target + '
+                )}
               </div>
             </div>
           );
@@ -816,8 +849,8 @@ export function BookingDetails() {
                         {activeVehicle?.model || booking.vehicleName || 'Vehicle'}
                       </h3>
                       <Badge variant="primary" size="sm">{activeVehicle?.category || 'SUV'}</Badge>
-                      <Badge variant={activeVehicle?.status === 'On Trip' ? 'info' : 'success'} size="sm">
-                        {activeVehicle?.status || 'Available'}
+                      <Badge variant={booking.bookingStatus === 'Cancelled' ? 'neutral' : activeVehicle?.status === 'On Trip' ? 'info' : 'success'} size="sm">
+                        {booking.bookingStatus === 'Cancelled' ? 'Vehicle Released' : (activeVehicle?.status || 'Available')}
                       </Badge>
                       {activeVehicle.ownership === 'Vendor Attached' || activeVehicle.vendorId ? (
                         <span style={{ fontSize: '0.75rem', fontWeight: 700, backgroundColor: '#fef3c7', color: '#b45309', padding: '0.2rem 0.5rem', borderRadius: '6px' }}>
