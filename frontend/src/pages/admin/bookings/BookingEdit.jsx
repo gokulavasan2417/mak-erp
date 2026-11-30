@@ -49,6 +49,27 @@ export function BookingEdit() {
   const [paymentStatus, setPaymentStatus] = useState('');
   const [notes, setNotes] = useState('');
 
+  const selectedEditVehicle = (vehicles || []).find(
+    (v) => v.id === selectedVehicleId || v._id === selectedVehicleId || v.regNo === selectedVehicleId || v.numberPlate === selectedVehicleId
+  ) || null;
+  const isVendorVehicle = Boolean(
+    selectedEditVehicle &&
+    (selectedEditVehicle.vendorId || selectedEditVehicle.ownership === 'Vendor Attached' || selectedEditVehicle.ownership === 'Vendor Owned')
+  );
+
+  const handleVehicleChange = (vId) => {
+    setSelectedVehicleId(vId);
+    const veh = (vehicles || []).find((v) => v.id === vId || v._id === vId || v.regNo === vId || v.numberPlate === vId);
+    const isVen = Boolean(veh && (veh.vendorId || veh.ownership === 'Vendor Attached' || veh.ownership === 'Vendor Owned'));
+    if (isVen) {
+      setSelectedDriverId('');
+      setDriverCompensationAmount(0);
+      setAdditionalCharges(0);
+    } else if (Number(driverCompensationAmount) === 0) {
+      setDriverCompensationAmount(1500);
+    }
+  };
+
   // Tour Package price per individual person helper
   const getPackagePricePerPerson = (pkg) => {
     if (!pkg) return 0;
@@ -101,19 +122,21 @@ export function BookingEdit() {
     }
   };
 
-  // Evaluate driver availability and leave conflicts against selected journeyDate and returnDate
+  // Evaluate driver availability and leave conflicts against selected journeyDate and returnDate (company drivers only)
   const { availableDrivers, onLeaveDrivers } = useMemo(() => {
     const avail = [];
     const onLeave = [];
 
-    (drivers || []).forEach((d) => {
-      const conflict = getDriverLeaveConflict(d, journeyDate, returnDate || journeyDate, allDriverLeaves);
-      if (conflict) {
-        onLeave.push({ ...d, leaveConflict: conflict });
-      } else {
-        avail.push(d);
-      }
-    });
+    (drivers || [])
+      .filter((d) => !d.vendorId && d.ownership !== 'Vendor Attached' && d.ownership !== 'Vendor Owned')
+      .forEach((d) => {
+        const conflict = getDriverLeaveConflict(d, journeyDate, returnDate || journeyDate, allDriverLeaves);
+        if (conflict) {
+          onLeave.push({ ...d, leaveConflict: conflict });
+        } else {
+          avail.push(d);
+        }
+      });
 
     return { availableDrivers: avail, onLeaveDrivers: onLeave };
   }, [drivers, journeyDate, returnDate, allDriverLeaves]);
@@ -222,8 +245,8 @@ export function BookingEdit() {
       return;
     }
 
-    const selectedVehicle = vehicles.find((v) => v.id === selectedVehicleId);
-    const selectedDriver = drivers.find((d) => d.id === selectedDriverId);
+    const selectedVehicle = vehicles.find((v) => v.id === selectedVehicleId || v._id === selectedVehicleId || v.regNo === selectedVehicleId);
+    const selectedDriver = isVendorVehicle ? null : drivers.find((d) => d.id === selectedDriverId);
 
     if (selectedDriver) {
       const conflict = getDriverLeaveConflict(selectedDriver, journeyDate, returnDate || journeyDate, allDriverLeaves);
@@ -235,7 +258,9 @@ export function BookingEdit() {
       }
     }
 
-    const totalAmount = Number(bookingAmount) + Number(additionalCharges || 0);
+    const effectiveAdditionalCharges = isVendorVehicle ? 0 : Number(additionalCharges || 0);
+    const effectiveDriverComp = isVendorVehicle ? 0 : Number(driverCompensationAmount);
+    const totalAmount = Number(bookingAmount) + effectiveAdditionalCharges;
 
     updateBooking(booking.id, {
       customerName,
@@ -258,13 +283,19 @@ export function BookingEdit() {
       returnDate: bookingCategory === 'Round Trip' ? returnDate : null,
       vehicleId: selectedVehicle?.id || null,
       vehicleName: selectedVehicle ? `${selectedVehicle.brand} ${selectedVehicle.model} (${selectedVehicle.regNo})` : null,
-      driverId: selectedDriver?.id || null,
-      driverName: selectedDriver ? `${selectedDriver.name} (${selectedDriver.phone})` : null,
-      driverCompensationAmount: Number(driverCompensationAmount),
+      driverId: isVendorVehicle ? null : (selectedDriver?.id || null),
+      driverName: isVendorVehicle ? 'Awaiting Vendor Driver' : (selectedDriver ? `${selectedDriver.name} (${selectedDriver.phone})` : null),
+      assignedDriver: isVendorVehicle ? null : undefined,
+      assignedVendorId: isVendorVehicle ? (selectedVehicle?.vendorId || null) : null,
+      assignedVendorName: isVendorVehicle ? (selectedVehicle?.vendorName || null) : null,
+      driverAssignmentStatus: isVendorVehicle ? 'Awaiting Vendor Allocation' : (selectedDriver ? 'Assigned' : 'Unassigned'),
+      tripStatus: isVendorVehicle ? 'Dispatched to Vendor' : undefined,
+      vendorAppAssignmentStatus: isVendorVehicle ? 'Dispatched to App' : null,
+      driverCompensationAmount: effectiveDriverComp,
       passengerCount: Number(passengerCount),
       bookingAmount: Number(bookingAmount),
       advancePaid: Number(advancePaid),
-      additionalCharges: Number(additionalCharges),
+      additionalCharges: effectiveAdditionalCharges,
       totalAmount,
       bookingStatus,
       paymentStatus,
@@ -558,121 +589,136 @@ export function BookingEdit() {
                 </label>
                 <select
                   value={selectedVehicleId}
-                  onChange={(e) => setSelectedVehicleId(e.target.value)}
+                  onChange={(e) => handleVehicleChange(e.target.value)}
                   style={{ width: '100%', padding: '0.625rem 0.75rem', fontSize: '0.8125rem', borderRadius: '8px', border: '1px solid var(--border-medium, #cbd5e1)' }}
                 >
                   <option value="">-- No Vehicle Assigned --</option>
-                  {vehicles.map((v) => {
-                    const vehVal = v.id || v._id || v.regNo;
-                    return (
-                      <option key={vehVal} value={vehVal}>
-                        {v.brand} {v.model || v.name} ({v.regNo || v.numberPlate})
-                      </option>
-                    );
-                  })}
-                </select>
-              </div>
-
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.375rem' }}>
-                  <label style={{ fontSize: '0.8125rem', fontWeight: 600 }}>
-                    Assigned Driver
-                  </label>
-                  <span style={{ fontSize: '0.72rem', color: '#64748b' }}>
-                    Trip Start Date: <strong style={{ color: '#0f172a' }}>{formatDateDMY(journeyDate)}</strong>
-                  </span>
-                </div>
-                <select
-                  value={selectedDriverId}
-                  onChange={(e) => handleDriverChange(e.target.value)}
-                  style={{
-                    width: '100%',
-                    padding: '0.625rem 0.75rem',
-                    fontSize: '0.8125rem',
-                    borderRadius: '8px',
-                    border: '1px solid var(--border-medium, #cbd5e1)',
-                    backgroundColor: 'var(--bg-surface, #ffffff)'
-                  }}
-                >
-                  <option value="">-- No Driver Assigned --</option>
-
-                  <optgroup label="Available Drivers (Ready for Duty)">
-                    {availableDrivers.map((d) => {
-                      const drvVal = d.id || d._id || d.driverBadgeId;
-                      const tripRate = d.perTripRate || d.tripRate || d.salaryStructure?.perTripRate || 1500;
+                  {vehicles
+                    .filter((v) => v && v.isDeleted !== true && v.status !== 'Pending Approval' && v.approvalStatus !== 'Pending Approval' && v.status !== 'Rejected' && v.approvalStatus !== 'Rejected')
+                    .map((v) => {
+                      const vehVal = v.id || v._id || v.regNo;
+                      const isVen = Boolean(v.vendorId || v.ownership === 'Vendor Attached' || v.ownership === 'Vendor Owned');
                       return (
-                        <option key={drvVal} value={drvVal}>
-                          ✓ {d.name || d.fullName} ({d.phone}) • ₹{tripRate.toLocaleString('en-IN')}/trip - Available
+                        <option key={vehVal} value={vehVal}>
+                          {v.brand} {v.model || v.name} ({v.regNo || v.numberPlate}) • {isVen ? `Vendor (${v.vendorName || 'Attached'})` : 'MAK Owned'}
                         </option>
                       );
                     })}
-                  </optgroup>
-
-                  {onLeaveDrivers.length > 0 && (
-                    <optgroup label="Unavailable Drivers (On Leave - Cannot Assign on Trip Date)">
-                      {onLeaveDrivers.map((d) => {
-                        const drvVal = d.id || d._id || d.driverBadgeId;
-                        const leaveInfo = d.leaveConflict;
-                        return (
-                          <option
-                            key={drvVal}
-                            value={drvVal}
-                            disabled
-                            style={{ color: '#94a3b8', backgroundColor: '#fef2f2' }}
-                          >
-                            ⛔ {d.name || d.fullName} ({d.phone}) • [ON LEAVE: {formatDateDMY(leaveInfo.startDate)} to {formatDateDMY(leaveInfo.endDate)}] - Cannot Assign
-                          </option>
-                        );
-                      })}
-                    </optgroup>
-                  )}
                 </select>
+              </div>
 
-                {/* Driver on Leave Notice Alert */}
-                {onLeaveDrivers.length > 0 && (
-                  <div style={{ marginTop: '0.4rem', padding: '0.45rem 0.75rem', backgroundColor: '#fff7ed', border: '1px solid #fed7aa', borderRadius: '6px', fontSize: '0.73rem', color: '#9a3412', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                    <AlertCircle size={15} style={{ color: '#ea580c', flexShrink: 0 }} />
-                    <span>
-                      <strong>{onLeaveDrivers.map((d) => d.name || d.fullName).join(', ')}</strong> {onLeaveDrivers.length === 1 ? 'is' : 'are'} on leave on trip start date (<strong>{formatDateDMY(journeyDate)}</strong>) and cannot be assigned.
-                    </span>
+              {isVendorVehicle ? (
+                <div style={{ gridColumn: 'span 2', backgroundColor: '#fffbeb', border: '1.5px solid #fde68a', borderRadius: '10px', padding: '0.875rem 1rem', display: 'flex', alignItems: 'flex-start', gap: '0.75rem', fontSize: '0.8125rem', color: '#92400e', lineHeight: 1.5 }}>
+                  <AlertCircle size={18} style={{ color: '#d97706', flexShrink: 0, marginTop: '2px' }} />
+                  <div>
+                    <strong>Driver &amp; Trip Charges Managed by Vendor:</strong> Selected vehicle belongs to{' '}
+                    <strong>{selectedEditVehicle?.vendorName || 'Partner Vendor'}</strong>. Admin driver assignment and driver trip pay are disabled — the vendor assigns their own driver and manages trip charges via the Vendor Portal &amp; MAK TAXI Vendor App.
                   </div>
-                )}
-              </div>
+                </div>
+              ) : (
+                <>
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.375rem' }}>
+                      <label style={{ fontSize: '0.8125rem', fontWeight: 600 }}>
+                        Assigned Driver
+                      </label>
+                      <span style={{ fontSize: '0.72rem', color: '#64748b' }}>
+                        Trip Start Date: <strong style={{ color: '#0f172a' }}>{formatDateDMY(journeyDate)}</strong>
+                      </span>
+                    </div>
+                    <select
+                      value={selectedDriverId}
+                      onChange={(e) => handleDriverChange(e.target.value)}
+                      style={{
+                        width: '100%',
+                        padding: '0.625rem 0.75rem',
+                        fontSize: '0.8125rem',
+                        borderRadius: '8px',
+                        border: '1px solid var(--border-medium, #cbd5e1)',
+                        backgroundColor: 'var(--bg-surface, #ffffff)'
+                      }}
+                    >
+                      <option value="">-- No Driver Assigned --</option>
 
-              {/* Driver Trip Pay (Editable) */}
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.375rem' }}>
-                  <label style={{ fontSize: '0.8125rem', fontWeight: 600, color: '#166534' }}>
-                    Driver Trip Pay (₹)
-                  </label>
-                  <span style={{ fontSize: '0.6875rem', color: '#166534', fontWeight: 700 }}>
-                    Auto-set from Driver • Editable
-                  </span>
-                </div>
-                <div style={{ position: 'relative' }}>
-                  <span style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', fontWeight: 800, color: '#166534' }}>
-                    ₹
-                  </span>
-                  <input
-                    type="number"
-                    min="0"
-                    step="50"
-                    value={driverCompensationAmount}
-                    onChange={(e) => setDriverCompensationAmount(Number(e.target.value))}
-                    style={{
-                      width: '100%',
-                      padding: '0.625rem 0.75rem 0.625rem 1.85rem',
-                      fontSize: '0.8125rem',
-                      fontWeight: 700,
-                      borderRadius: '8px',
-                      border: '1.5px solid #86EFAC',
-                      backgroundColor: '#F0FDF4',
-                      color: '#15803D',
-                      boxSizing: 'border-box'
-                    }}
-                  />
-                </div>
-              </div>
+                      <optgroup label="Available Drivers (Ready for Duty)">
+                        {availableDrivers.map((d) => {
+                          const drvVal = d.id || d._id || d.driverBadgeId;
+                          const tripRate = d.perTripRate || d.tripRate || d.salaryStructure?.perTripRate || 1500;
+                          return (
+                            <option key={drvVal} value={drvVal}>
+                              ✓ {d.name || d.fullName} ({d.phone}) • ₹{tripRate.toLocaleString('en-IN')}/trip - Available
+                            </option>
+                          );
+                        })}
+                      </optgroup>
+
+                      {onLeaveDrivers.length > 0 && (
+                        <optgroup label="Unavailable Drivers (On Leave - Cannot Assign on Trip Date)">
+                          {onLeaveDrivers.map((d) => {
+                            const drvVal = d.id || d._id || d.driverBadgeId;
+                            const leaveInfo = d.leaveConflict;
+                            return (
+                              <option
+                                key={drvVal}
+                                value={drvVal}
+                                disabled
+                                style={{ color: '#94a3b8', backgroundColor: '#fef2f2' }}
+                              >
+                                ⛔ {d.name || d.fullName} ({d.phone}) • [ON LEAVE: {formatDateDMY(leaveInfo.startDate)} to {formatDateDMY(leaveInfo.endDate)}] - Cannot Assign
+                              </option>
+                            );
+                          })}
+                        </optgroup>
+                      )}
+                    </select>
+
+                    {/* Driver on Leave Notice Alert */}
+                    {onLeaveDrivers.length > 0 && (
+                      <div style={{ marginTop: '0.4rem', padding: '0.45rem 0.75rem', backgroundColor: '#fff7ed', border: '1px solid #fed7aa', borderRadius: '6px', fontSize: '0.73rem', color: '#9a3412', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                        <AlertCircle size={15} style={{ color: '#ea580c', flexShrink: 0 }} />
+                        <span>
+                          <strong>{onLeaveDrivers.map((d) => d.name || d.fullName).join(', ')}</strong> {onLeaveDrivers.length === 1 ? 'is' : 'are'} on leave on trip start date (<strong>{formatDateDMY(journeyDate)}</strong>) and cannot be assigned.
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Driver Trip Pay (Editable) */}
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.375rem' }}>
+                      <label style={{ fontSize: '0.8125rem', fontWeight: 600, color: '#166534' }}>
+                        Driver Trip Pay (₹)
+                      </label>
+                      <span style={{ fontSize: '0.6875rem', color: '#166534', fontWeight: 700 }}>
+                        Auto-set from Driver • Editable
+                      </span>
+                    </div>
+                    <div style={{ position: 'relative' }}>
+                      <span style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', fontWeight: 800, color: '#166534' }}>
+                        ₹
+                      </span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="50"
+                        value={driverCompensationAmount}
+                        onChange={(e) => setDriverCompensationAmount(Number(e.target.value))}
+                        style={{
+                          width: '100%',
+                          padding: '0.625rem 0.75rem 0.625rem 1.85rem',
+                          fontSize: '0.8125rem',
+                          fontWeight: 700,
+                          borderRadius: '8px',
+                          border: '1.5px solid #86EFAC',
+                          backgroundColor: '#F0FDF4',
+                          color: '#15803D',
+                          boxSizing: 'border-box'
+                        }}
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
 
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.375rem' }}>
