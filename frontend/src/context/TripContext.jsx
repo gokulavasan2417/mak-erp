@@ -3928,7 +3928,7 @@ export function TripProvider({ children }) {
 
     const nowFormatted = new Date().toISOString().replace('T', ' ').substring(0, 16);
     const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    const advPaid = parseFloat(booking.advancePaid) || 0;
+    const userPaidAmount = parseFloat(booking.amountPaid !== undefined && booking.amountPaid !== null ? booking.amountPaid : (booking.advancePaid || booking.advancePayment || 0)) || 0;
 
     // 1. Cancel active assignment if exists
     setAssignments((prev) =>
@@ -3986,8 +3986,9 @@ export function TripProvider({ children }) {
             driverAssignmentStatus: 'Unassigned',
             cancelReason,
             cancelledAt: nowFormatted,
-            refundDue: advPaid,
-            refundStatus: advPaid > 0 ? 'Refund Due' : 'None',
+            refundDue: userPaidAmount,
+            refundStatus: userPaidAmount > 0 ? 'Refund Due' : 'None',
+            refundAmount: userPaidAmount,
             assignmentTimeline: updatedTimeline,
             history: updatedTimeline
           };
@@ -4004,7 +4005,13 @@ export function TripProvider({ children }) {
       } catch (err) {
         if (bookingService?.updateStatus) {
           try {
-            await bookingService.updateStatus(syncCancelId, 'Cancelled', { cancelReason, tripStatus: 'Cancelled' });
+            await bookingService.updateStatus(syncCancelId, 'Cancelled', {
+              cancelReason,
+              tripStatus: 'Cancelled',
+              refundDue: userPaidAmount,
+              refundStatus: userPaidAmount > 0 ? 'Refund Due' : 'None',
+              refundAmount: userPaidAmount
+            });
           } catch {}
         }
       }
@@ -4015,11 +4022,11 @@ export function TripProvider({ children }) {
     const cancelDate = formatDateDMY(new Date());
     pushAdminNotification(
       `Booking Cancelled – ${booking.bookingNumber || booking.id}`,
-      `Booking cancelled on ${cancelDate} at ${cancelTime}. Advance paid: ₹${advPaid} ${advPaid > 0 ? '(Refund Due to customer)' : ''}. Reason: ${cancelReason}`,
+      `Booking cancelled on ${cancelDate} at ${cancelTime}. User paid: ₹${userPaidAmount.toLocaleString('en-IN')} ${userPaidAmount > 0 ? '(Refund initiated to customer)' : ''}. Reason: ${cancelReason}`,
       { bookingId: booking.id, type: 'booking', actionUrl: `/admin/bookings/${booking.id}`, timestamp: `${cancelDate}, ${cancelTime}`, time: `${cancelDate}, ${cancelTime}` }
     );
 
-    toast.warning(`Booking #${booking.bookingNumber || booking.id} cancelled. ${advPaid > 0 ? '₹' + advPaid + ' marked as Refund Due.' : ''}`);
+    toast.warning(`Booking #${booking.bookingNumber || booking.id} cancelled. ${userPaidAmount > 0 ? '₹' + userPaidAmount.toLocaleString('en-IN') + ' marked as Refund Due.' : ''}`);
     return true;
   }, [bookings, pushAdminNotification, pushDriverNotification, toast]);
 

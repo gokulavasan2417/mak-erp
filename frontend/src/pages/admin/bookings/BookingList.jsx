@@ -1886,16 +1886,58 @@ export function BookingList() {
       <Modal
         isOpen={Boolean(cancelModalBooking)}
         onClose={() => setCancelModalBooking(null)}
-        title={`Cancel Booking #${cancelModalBooking?.id}?`}
-        subtitle="This will notify the customer and release any assigned driver and vehicle."
+        title={`Cancel Booking #${cancelModalBooking?.bookingNumber || cancelModalBooking?.id}?`}
+        subtitle={
+          (() => {
+            const paid = parseFloat(cancelModalBooking?.amountPaid !== undefined && cancelModalBooking?.amountPaid !== null ? cancelModalBooking?.amountPaid : (cancelModalBooking?.advancePaid || cancelModalBooking?.advancePayment || 0)) || 0;
+            return paid > 0
+              ? `Customer has paid ₹${paid.toLocaleString('en-IN')}. Only the user paid amount will be refunded upon cancellation.`
+              : 'This will notify the customer and release any assigned driver and vehicle.';
+          })()
+        }
         footer={
           <>
             <Button variant="ghost" onClick={() => setCancelModalBooking(null)}>Dismiss</Button>
-            <Button variant="danger" onClick={handleCancelSubmit}>Confirm Cancellation</Button>
+            <Button variant="danger" onClick={handleCancelSubmit}>
+              {(() => {
+                const paid = parseFloat(cancelModalBooking?.amountPaid !== undefined && cancelModalBooking?.amountPaid !== null ? cancelModalBooking?.amountPaid : (cancelModalBooking?.advancePaid || cancelModalBooking?.advancePayment || 0)) || 0;
+                return paid > 0 ? `Confirm Cancellation & Refund ₹${paid.toLocaleString('en-IN')}` : 'Confirm Cancellation';
+              })()}
+            </Button>
           </>
         }
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+          {(() => {
+            const paid = parseFloat(cancelModalBooking?.amountPaid !== undefined && cancelModalBooking?.amountPaid !== null ? cancelModalBooking?.amountPaid : (cancelModalBooking?.advancePaid || cancelModalBooking?.advancePayment || 0)) || 0;
+            if (paid <= 0) return null;
+            return (
+              <div
+                style={{
+                  backgroundColor: '#EFF6FF',
+                  border: '1.5px solid #BFDBFE',
+                  borderRadius: '12px',
+                  padding: '1rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.5rem'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#1D4ED8', fontWeight: 700, fontSize: '0.875rem' }}>
+                  <RotateCcw size={18} />
+                  <span>Refund Initiated on Cancellation</span>
+                </div>
+                <div style={{ fontSize: '0.8125rem', color: '#1E40AF', lineHeight: 1.5 }}>
+                  The customer has paid <strong>₹{paid.toLocaleString('en-IN')}</strong>. Only the user paid amount will be processed for refund back to the customer:
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.5rem 0.75rem', backgroundColor: '#DBEAFE', borderRadius: '8px', marginTop: '0.25rem' }}>
+                  <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: '#1E3A8A' }}>User Paid Amount (Refund Due):</span>
+                  <span style={{ fontSize: '1.1rem', fontWeight: 800, color: '#1D4ED8' }}>₹{paid.toLocaleString('en-IN')}</span>
+                </div>
+              </div>
+            );
+          })()}
+
           <label style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-main, #090d16)' }}>
             Cancellation Reason:
           </label>

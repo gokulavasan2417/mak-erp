@@ -2018,7 +2018,14 @@ export function BookingDetails() {
         isOpen={isCancelModalOpen}
         onClose={() => setIsCancelModalOpen(false)}
         title={`Cancel Booking #${booking.bookingNumber || booking.id}?`}
-        subtitle="This will immediately release any assigned driver and fleet vehicle, and update the ledger."
+        subtitle={
+          (() => {
+            const paid = parseFloat(booking.amountPaid !== undefined && booking.amountPaid !== null ? booking.amountPaid : (booking.advancePaid || booking.advancePayment || 0)) || 0;
+            return paid > 0
+              ? `Customer has paid ₹${paid.toLocaleString('en-IN')}. Only the user paid amount will be refunded upon cancellation.`
+              : 'This will immediately release any assigned driver and fleet vehicle, and update the ledger.';
+          })()
+        }
         footer={
           <>
             <Button variant="ghost" onClick={() => setIsCancelModalOpen(false)}>
@@ -2029,6 +2036,7 @@ export function BookingDetails() {
               onClick={async () => {
                 if (cancelBooking) {
                   const targetCancelId = booking.id || booking.bookingNumber || booking.refId;
+                  const paid = parseFloat(booking.amountPaid !== undefined && booking.amountPaid !== null ? booking.amountPaid : (booking.advancePaid || booking.advancePayment || 0)) || 0;
                   const success = await cancelBooking(targetCancelId, cancelReason);
                   if (success) {
                     setRemoteBooking((prev) => ({
@@ -2037,19 +2045,54 @@ export function BookingDetails() {
                       status: 'Cancelled',
                       tripStatus: 'Cancelled',
                       driverAssignmentStatus: 'Cancelled',
-                      cancelReason
+                      cancelReason,
+                      refundDue: paid,
+                      refundStatus: paid > 0 ? 'Refund Due' : 'None'
                     }));
                     setIsCancelModalOpen(false);
                   }
                 }
               }}
             >
-              Confirm Cancellation
+              {(() => {
+                const paid = parseFloat(booking.amountPaid !== undefined && booking.amountPaid !== null ? booking.amountPaid : (booking.advancePaid || booking.advancePayment || 0)) || 0;
+                return paid > 0 ? `Confirm Cancellation & Refund ₹${paid.toLocaleString('en-IN')}` : 'Confirm Cancellation';
+              })()}
             </Button>
           </>
         }
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.875rem' }}>
+          {(() => {
+            const paid = parseFloat(booking.amountPaid !== undefined && booking.amountPaid !== null ? booking.amountPaid : (booking.advancePaid || booking.advancePayment || 0)) || 0;
+            if (paid <= 0) return null;
+            return (
+              <div
+                style={{
+                  backgroundColor: '#EFF6FF',
+                  border: '1.5px solid #BFDBFE',
+                  borderRadius: '12px',
+                  padding: '1rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.5rem'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#1D4ED8', fontWeight: 700, fontSize: '0.875rem' }}>
+                  <RotateCcw size={18} />
+                  <span>Refund Initiated on Cancellation</span>
+                </div>
+                <div style={{ fontSize: '0.8125rem', color: '#1E40AF', lineHeight: 1.5 }}>
+                  The customer has made a prior payment of <strong>₹{paid.toLocaleString('en-IN')}</strong>. Upon cancellation, only the user paid amount will be marked for refund back to the customer:
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.5rem 0.75rem', backgroundColor: '#DBEAFE', borderRadius: '8px', marginTop: '0.25rem' }}>
+                  <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: '#1E3A8A' }}>User Paid Amount (Refund Due):</span>
+                  <span style={{ fontSize: '1.1rem', fontWeight: 800, color: '#1D4ED8' }}>₹{paid.toLocaleString('en-IN')}</span>
+                </div>
+              </div>
+            );
+          })()}
+
           <div style={{ backgroundColor: '#fff7ed', border: '1px solid #fed7aa', padding: '0.875rem 1rem', borderRadius: '10px', fontSize: '0.8125rem', color: '#9a3412' }}>
             <strong>Warning:</strong> Cancelling this booking will free up <strong>{activeVehicle?.model || activeVehicle?.name || 'the vehicle'}</strong> ({activeVehicle?.regNo || 'Fleet'}) and driver <strong>{activeDriver?.name || 'assigned driver'}</strong> back to available duty.
           </div>
