@@ -105,6 +105,8 @@ export function AdminDataProvider({ children }) {
     updateVehicle: tripUpdateVehicle,
     updateVehicleStatus: tripUpdateVehicleStatus,
     deleteVehicle: tripDeleteVehicle,
+    approveVendorVehicle,
+    rejectVendorVehicle,
     addDriver: tripAddDriver,
     updateDriver: tripUpdateDriver,
     updateDriverStatus: tripUpdateDriverStatus,
@@ -1629,6 +1631,8 @@ export function AdminDataProvider({ children }) {
         updateVehicle: tripUpdateVehicle,
         updateVehicleStatus: tripUpdateVehicleStatus,
         deleteVehicle: tripDeleteVehicle,
+        approveVendorVehicle,
+        rejectVendorVehicle,
 
         // Driver actions
         addDriver: tripAddDriver,

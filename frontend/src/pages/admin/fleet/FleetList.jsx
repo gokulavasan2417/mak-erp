@@ -50,6 +50,12 @@ export function FleetList() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { vehicles, vendors = [], updateVehicle, updateVehicleStatus, approveVendorVehicle, rejectVendorVehicle } = useAdminData();
 
+  // Reject vehicle modal state
+  const [rejectModalVehicle, setRejectModalVehicle] = useState(null);
+  const [rejectReason, setRejectReason] = useState('');
+  const [isRejecting, setIsRejecting] = useState(false);
+  const [isApproving, setIsApproving] = useState(null);
+
   // Quick Edit Car Photo Modal State
   const [editCarImageModalVehicle, setEditCarImageModalVehicle] = useState(null);
   const [carImageInput, setCarImageInput] = useState('');
@@ -436,7 +442,7 @@ export function FleetList() {
                         variant="outline"
                         size="sm"
                         style={{ flex: 1, color: '#dc2626', borderColor: '#fecaca', fontWeight: 700 }}
-                        onClick={() => rejectVendorVehicle && rejectVendorVehicle(v.id)}
+                        onClick={() => { setRejectModalVehicle(v); setRejectReason(''); }}
                       >
                         Reject
                       </Button>
@@ -444,10 +450,19 @@ export function FleetList() {
                         variant="primary"
                         size="sm"
                         style={{ flex: 2, backgroundColor: '#16a34a', borderColor: '#15803d', fontWeight: 700 }}
-                        onClick={() => approveVendorVehicle && approveVendorVehicle(v.id)}
+                        onClick={async () => {
+                        if (!approveVendorVehicle || isApproving) return;
+                        setIsApproving(v.id);
+                        try {
+                          await approveVendorVehicle(v.id);
+                        } finally {
+                          setIsApproving(null);
+                        }
+                      }}
+                      disabled={isApproving === v.id}
                         leftIcon={<CheckCircle2 size={15} />}
                       >
-                        Approve &amp; Add to Fleet
+                        {isApproving === v.id ? 'Approving...' : 'Approve & Add to Fleet'}
                       </Button>
                     </div>
                   </div>
@@ -1652,7 +1667,101 @@ export function FleetList() {
         </div>
       )}
 
-      {/* Quick Edit Car Photo Modal */}
+      {/* Reject Vehicle Modal */}
+      {rejectModalVehicle && (
+        <div
+          style={{
+            position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+            backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 9999,
+            display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem'
+          }}
+          onClick={() => setRejectModalVehicle(null)}
+        >
+          <div
+            style={{
+              backgroundColor: '#ffffff', borderRadius: '16px', padding: '2rem',
+              width: '100%', maxWidth: '480px', boxShadow: '0 20px 40px rgba(0,0,0,0.15)'
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 style={{ margin: 0, fontSize: '1.125rem', fontWeight: 700, color: '#0f172a', marginBottom: '0.5rem' }}>
+              Reject Vehicle
+            </h3>
+            <p style={{ margin: 0, fontSize: '0.875rem', color: '#64748b', marginBottom: '1.25rem' }}>
+              Rejecting <strong>{rejectModalVehicle.name || rejectModalVehicle.regNo}</strong> ({rejectModalVehicle.regNo}).
+              The vendor will be notified with your reason.
+            </p>
+            <label style={{ fontSize: '0.8125rem', fontWeight: 600, color: '#374151', display: 'block', marginBottom: '0.5rem' }}>
+              Rejection Reason *
+            </label>
+            <select
+              value={rejectReason}
+              onChange={(e) => setRejectReason(e.target.value)}
+              style={{
+                width: '100%', padding: '0.625rem 0.75rem', borderRadius: '8px',
+                border: '1px solid #cbd5e1', fontSize: '0.875rem',
+                marginBottom: '0.75rem', backgroundColor: '#ffffff'
+              }}
+            >
+              <option value="">-- Select a reason --</option>
+              <option value="Vehicle documents incomplete">Vehicle documents incomplete</option>
+              <option value="Vehicle does not meet quality standards">Vehicle does not meet quality standards</option>
+              <option value="Registration number already exists in fleet">Registration number already exists in fleet</option>
+              <option value="Vehicle age exceeds policy limit">Vehicle age exceeds policy limit</option>
+              <option value="Insufficient insurance coverage">Insufficient insurance coverage</option>
+              <option value="Vehicle category mismatch">Vehicle category mismatch</option>
+              <option value="Duplicate submission">Duplicate submission</option>
+              <option value="Other">Other (specify below)</option>
+            </select>
+            <textarea
+              placeholder="Additional notes or custom reason (optional)..."
+              value={rejectReason.startsWith('Other') ? rejectReason.replace('Other', '').trim() : ''}
+              onChange={(e) => setRejectReason(e.target.value ? 'Other: ' + e.target.value : 'Other')}
+              style={{
+                width: '100%', padding: '0.625rem 0.75rem', borderRadius: '8px',
+                border: '1px solid #cbd5e1', fontSize: '0.875rem',
+                minHeight: '72px', resize: 'vertical', boxSizing: 'border-box',
+                marginBottom: '1.25rem', display: rejectReason === 'Other' || rejectReason.startsWith('Other:') ? 'block' : 'none'
+              }}
+            />
+            <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'flex-end' }}>
+              <button
+                onClick={() => setRejectModalVehicle(null)}
+                style={{
+                  padding: '0.625rem 1.25rem', borderRadius: '8px', border: '1px solid #cbd5e1',
+                  backgroundColor: '#ffffff', fontSize: '0.875rem', fontWeight: 600, cursor: 'pointer', color: '#374151'
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                disabled={!rejectReason || isRejecting}
+                onClick={async () => {
+                  if (!rejectReason || !rejectVendorVehicle || isRejecting) return;
+                  setIsRejecting(true);
+                  try {
+                    await rejectVendorVehicle(rejectModalVehicle.id, rejectReason);
+                    setRejectModalVehicle(null);
+                    setRejectReason('');
+                  } finally {
+                    setIsRejecting(false);
+                  }
+                }}
+                style={{
+                  padding: '0.625rem 1.25rem', borderRadius: '8px', border: 'none',
+                  backgroundColor: !rejectReason || isRejecting ? '#fca5a5' : '#dc2626',
+                  color: '#ffffff', fontSize: '0.875rem', fontWeight: 700,
+                  cursor: !rejectReason || isRejecting ? 'not-allowed' : 'pointer'
+                }}
+              >
+                {isRejecting ? 'Rejecting...' : 'Confirm Reject'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+            {/* Quick Edit Car Photo Modal */}
       <Modal
         isOpen={Boolean(editCarImageModalVehicle)}
         onClose={() => setEditCarImageModalVehicle(null)}
