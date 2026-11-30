@@ -47,7 +47,12 @@ export function VendorDataProvider({ children }) {
     return initialVendorProfile;
   });
 
-  const [localVehicles, setLocalVehicles] = useState(() => loadStoredJson('mak_vendor_vehicles_v7', initialVendorVehicles));
+  const [localVehicles, setLocalVehicles] = useState(() => {
+    // mak_vendor_vehicles_v7 is the legacy local cache - no longer authoritative.
+    // TripContext (synced from MongoDB) is the source of truth for vehicle status.
+    // We start with an empty local list so the backend-synced data always wins.
+    return [];
+  });
   const [localDrivers, setLocalDrivers] = useState(() => loadStoredJson('mak_vendor_drivers_v7', initialVendorDrivers));
   const [localRequests, setLocalRequests] = useState(() => loadStoredJson('mak_vendor_requests_v7', initialBookingRequests));
   const [pricing, setPricing] = useState(() => loadStoredJson('mak_vendor_pricing_v7', initialVendorPricing));
@@ -58,7 +63,9 @@ export function VendorDataProvider({ children }) {
   const [recentActivities, setRecentActivities] = useState(() => loadStoredJson('mak_vendor_activity_v7', []));
 
   useEffect(() => { saveStoredJson('mak_vendor_profile_v7', profile); }, [profile]);
-  useEffect(() => { saveStoredJson('mak_vendor_vehicles_v7', localVehicles); }, [localVehicles]);
+  // NOTE: We no longer persist localVehicles to localStorage.
+  // Vehicle status is authoritative in MongoDB (via TripContext sync), not in localStorage.
+  // useEffect(() => { saveStoredJson('mak_vendor_vehicles_v7', localVehicles); }, [localVehicles]);
   useEffect(() => { saveStoredJson('mak_vendor_drivers_v7', localDrivers); }, [localDrivers]);
   useEffect(() => { saveStoredJson('mak_vendor_requests_v7', localRequests); }, [localRequests]);
   useEffect(() => { saveStoredJson('mak_vendor_pricing_v7', pricing); }, [pricing]);
@@ -305,7 +312,7 @@ export function VendorDataProvider({ children }) {
     if (result) {
       setLocalVehicles((prev) => {
         const filtered = prev.filter((x) => x.id !== id && x._id !== id && x.regNo !== id);
-        saveStoredJson('mak_vendor_vehicles_v7', filtered);
+        // mak_vendor_vehicles_v7 is deprecated - no longer written to avoid status flicker
         return filtered;
       });
       logActivity('Vehicle Removed', `Removed vehicle #${id}`);

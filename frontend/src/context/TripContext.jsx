@@ -55,7 +55,8 @@ try {
     'mak_shared_bookings_v9_clean',
     'mak_shared_drivers_v9_clean',
     'mak_shared_vehicles_v9_clean',
-    'mak_shared_expenses_v10_atlas'
+    'mak_shared_expenses_v10_atlas',
+    'mak_vendor_vehicles_v7'  // legacy vendor vehicle cache - superseded by mak_shared_vehicles_v10_atlas
   ].forEach((k) => localStorage.removeItem(k));
 } catch {}
 
@@ -778,9 +779,16 @@ export function TripProvider({ children }) {
       const key = kReg || kId;
       if (key) {
         const existing = vehicleMap.get(key);
+        // Legacy mak_vendor_vehicles_v7 must NEVER overwrite the authoritative
+        // status/approvalStatus/isActive set by mak_shared_vehicles_v10_atlas (from DB).
+        // This eliminates the Available -> Pending Approval flicker on page load.
         vehicleMap.set(key, {
           ...(existing || {}),
           ...vv,
+          // Keep authoritative status from the main stored list
+          status: existing?.status || vv.status,
+          approvalStatus: existing?.approvalStatus || vv.approvalStatus,
+          isActive: existing?.isActive !== undefined ? existing.isActive : vv.isActive,
           ownership: 'Vendor Attached',
           ownershipType: 'Vendor Owned'
         });
