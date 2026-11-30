@@ -2,6 +2,8 @@
 // Connected to MongoDB Atlas "vehicles" collection
 import { Vehicle } from '../models/Vehicle.js';
 import { Booking } from '../models/Booking.js';
+import { Vendor } from '../models/Vendor.js';
+import { Notification } from '../models/Notification.js';
 import { buildTenantQuery } from '../middleware/tenantMiddleware.js';
 
 /**
@@ -185,8 +187,10 @@ export const vehicleController = {
       const vName = data.name || `${data.brand || ''} ${data.model || ''}`.trim() || displayPlate || 'Fleet Vehicle';
       data.name = vName;
 
-      // 4. Ownership resolution
+      // 4. Ownership & Vendor Approval resolution
+      const isVendorUser = String(req.user?.role || '').toLowerCase() === 'vendor';
       const isVendor = Boolean(
+        isVendorUser ||
         data.vendorId ||
         data.ownership === 'Vendor Attached' ||
         data.ownership === 'Vendor Owned' ||
@@ -194,6 +198,37 @@ export const vehicleController = {
       );
       data.ownership = isVendor ? 'Vendor Attached' : (data.ownership || 'Company Owned');
       data.ownershipType = isVendor ? 'Vendor Owned' : (data.ownershipType || 'Company Owned');
+
+      // Ensure vendor metadata is populated when submitted by a vendor
+      if (isVendor) {
+        const lookupVenId = data.vendorId || req.user?.vendorId || req.user?.id;
+        if (lookupVenId) {
+          const venDoc = await Vendor.findOne({
+            ...buildTenantQuery(tenantId),
+            $or: [
+              { vendorId: lookupVenId },
+              { id: lookupVenId },
+              { externalVendorId: lookupVenId },
+              ...(String(lookupVenId).match(/^[0-9a-fA-F]{24}$/) ? [{ _id: lookupVenId }] : [])
+            ]
+          }).lean();
+          if (venDoc) {
+            data.vendorId = venDoc.vendorId || venDoc.id || lookupVenId;
+            data.vendorName = data.vendorName || venDoc.companyName || venDoc.name || '';
+            data.vendorCode = data.vendorCode || venDoc.vendorCode || venDoc.id || '';
+            data.vendorContact = data.vendorContact || venDoc.phone || venDoc.mobile || '';
+            data.vendorCity = data.vendorCity || venDoc.city || '';
+          }
+        }
+      }
+
+      if (isVendorUser || data.approvalStatus === 'Pending Approval' || data.status === 'Pending Approval') {
+        data.approvalStatus = 'Pending Approval';
+        data.status = 'Pending Approval';
+        data.isActive = false;
+      } else {
+        data.approvalStatus = data.approvalStatus || 'Approved';
+      }
 
       // 5. Image normalization
       const img = data.image || (Array.isArray(data.images) && data.images.length > 0 ? data.images[0] : '');
@@ -244,6 +279,28 @@ export const vehicleController = {
       data.id = customId;
 
       const newVehicle = await Vehicle.create(data);
+
+      // Push Admin Notification if pending approval
+      if (newVehicle.approvalStatus === 'Pending Approval') {
+        try {
+          await Notification.create({
+            tenantId,
+            title: 'New Vendor Vehicle Pending Approval',
+            description: `${newVehicle.vendorName || 'Partner Vendor'} added ${newVehicle.brand || ''} ${newVehicle.model || newVehicle.name} (${newVehicle.regNo}). Review and approve to add to fleet.`.trim(),
+            message: `${newVehicle.vendorName || 'Partner Vendor'} added ${newVehicle.regNo} for review.`,
+            type: 'fleet',
+            category: 'Fleet Approval',
+            priority: 'High',
+            targetRole: 'admin',
+            actionUrl: '/admin/fleet?tab=approvals',
+            relatedId: newVehicle.id,
+            isRead: false
+          });
+        } catch (nErr) {
+          console.warn('[VehicleController] Notification creation warning:', nErr.message);
+        }
+      }
+
       return res.status(201).json({ status: 'success', data: newVehicle });
     } catch (err) {
       if (err.code === 11000) {
@@ -538,7 +595,76 @@ export const vehicleController = {
     } catch (err) {
       next(err);
     }
-  }
+  },
+
+  approve: async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const tenantId = (req.tenantId || req.user?.tenantId || 'mak-tours').toLowerCase().trim();
+      const orClauses = [{ id }, { regNo: id }, { numberPlate: id }];
+      if (typeof id === 'string' && id.match(/^[0-9a-fA-F]{24}$/)) {
+        orClauses.push({ _id: id });
+      }
+      const query = {
+        ...(req.tenantQuery || buildTenantQuery(tenantId)),
+        $or: orClauses
+      };
+      const vehicle = await Vehicle.findOne(query);
+      if (!vehicle) {
+        return res.status(404).json({ status: 'error', message: 'Vehicle not found' });
+      }
+      vehicle.approvalStatus = 'Approved';
+      vehicle.status = 'Available';
+      vehicle.isActive = true;
+      vehicle.approvedBy = req.user?.name || req.user?.email || 'Admin';
+      vehicle.approvedAt = new Date();
+      if (vehicle.vendorId || vehicle.vendorName) {
+        vehicle.ownership = 'Vendor Attached';
+        vehicle.ownershipType = 'Vendor Owned';
+      }
+      await vehicle.save();
+      return res.status(200).json({
+        status: 'success',
+        data: vehicle,
+        message: `Vehicle ${vehicle.regNo} approved and added to active fleet.`
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  reject: async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const { reason = 'Rejected by Admin' } = req.body || {};
+      const tenantId = (req.tenantId || req.user?.tenantId || 'mak-tours').toLowerCase().trim();
+      const orClauses = [{ id }, { regNo: id }, { numberPlate: id }];
+      if (typeof id === 'string' && id.match(/^[0-9a-fA-F]{24}$/)) {
+        orClauses.push({ _id: id });
+      }
+      const query = {
+        ...(req.tenantQuery || buildTenantQuery(tenantId)),
+        $or: orClauses
+      };
+      const vehicle = await Vehicle.findOne(query);
+      if (!vehicle) {
+        return res.status(404).json({ status: 'error', message: 'Vehicle not found' });
+      }
+      vehicle.approvalStatus = 'Rejected';
+      vehicle.status = 'Rejected';
+      vehicle.isActive = false;
+      vehicle.rejectionReason = reason;
+      await vehicle.save();
+      return res.status(200).json({
+        status: 'success',
+        data: vehicle,
+        message: `Vehicle ${vehicle.regNo} rejected.`
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+
 };
 
 export default vehicleController;

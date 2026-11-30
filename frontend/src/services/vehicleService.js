@@ -29,6 +29,14 @@ export const vehicleService = {
 
   async updateStatus(id, status) {
     return apiClient.patch(`/vehicles/${id}/status`, { status });
+  },
+
+  async approve(id) {
+    return apiClient.post(`/vehicles/${id}/approve`, {});
+  },
+
+  async reject(id, reason = '') {
+    return apiClient.post(`/vehicles/${id}/reject`, { reason });
   }
 };
 

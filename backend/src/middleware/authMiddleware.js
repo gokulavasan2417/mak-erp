@@ -68,6 +68,7 @@ export const ROLE_DEFAULT_PERMISSIONS = {
   vendor: [
     'trips.vendor',
     'vehicles.vendor',
+    'vehicles.view',
     'invoices.vendor'
   ],
   customer: [

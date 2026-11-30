@@ -4587,7 +4587,7 @@ export function TripProvider({ children }) {
   }, [bookings, vehicles, toast]);
 
   // Vehicle Fleet CRUD
-  const addVehicle = useCallback((veh) => {
+  const addVehicle = useCallback((veh, options = {}) => {
     const vehicleId = veh.id || generateId('VEH', { useYear: false });
     const isVendor = veh.ownership === 'Vendor Attached' || veh.ownership === 'Vendor Owned' || Boolean(veh.vendorId);
     const newVehicle = {
@@ -4608,7 +4608,7 @@ export function TripProvider({ children }) {
     });
 
     // Write to backend API
-    if (vehicleService?.create) {
+    if (!options?.skipBackendSync && vehicleService?.create) {
       vehicleService
         .create(newVehicle)
         .then((res) => {
@@ -4642,6 +4642,48 @@ export function TripProvider({ children }) {
       vehicleService.update(id, updatedFields).catch((err) => console.warn('Vehicle update backend sync deferred:', err));
     }
     toast.success('Vehicle details updated successfully!');
+  }, [toast]);
+
+  const approveVendorVehicle = useCallback(async (vehicleId) => {
+    try {
+      const res = await vehicleService.approve(vehicleId);
+      const updated = res?.data;
+      setVehicles((prev) => {
+        const nextList = prev.map((v) =>
+          (v.id === vehicleId || v._id === vehicleId)
+            ? { ...v, ...(updated || {}), approvalStatus: 'Approved', status: 'Available', isActive: true }
+            : v
+        );
+        saveStoredJson(STORAGE_KEYS.VEHICLES, nextList);
+        return nextList;
+      });
+      toast.success('Vendor vehicle approved and added to active fleet!');
+      return true;
+    } catch (err) {
+      toast.error(err?.response?.data?.message || 'Failed to approve vehicle');
+      return false;
+    }
+  }, [toast]);
+
+  const rejectVendorVehicle = useCallback(async (vehicleId, reason = 'Rejected by Admin') => {
+    try {
+      const res = await vehicleService.reject(vehicleId, reason);
+      const updated = res?.data;
+      setVehicles((prev) => {
+        const nextList = prev.map((v) =>
+          (v.id === vehicleId || v._id === vehicleId)
+            ? { ...v, ...(updated || {}), approvalStatus: 'Rejected', status: 'Rejected', isActive: false, rejectionReason: reason }
+            : v
+        );
+        saveStoredJson(STORAGE_KEYS.VEHICLES, nextList);
+        return nextList;
+      });
+      toast.warning('Vendor vehicle rejected.');
+      return true;
+    } catch (err) {
+      toast.error(err?.response?.data?.message || 'Failed to reject vehicle');
+      return false;
+    }
   }, [toast]);
 
   const updateVehicleStatus = useCallback((id, status) => {
@@ -4945,6 +4987,8 @@ export function TripProvider({ children }) {
     updateVehicle,
     updateVehicleStatus,
     deleteVehicle,
+    approveVendorVehicle,
+    rejectVendorVehicle,
 
     // Driver Operations
     addDriver,

@@ -233,7 +233,9 @@ export function VendorDataProvider({ children }) {
       vendorCity: vendorCity,
       ownership: 'Vendor Attached',
       ownershipType: 'Vendor Owned',
-      status: 'Available',
+      status: 'Pending Approval',
+      approvalStatus: 'Pending Approval',
+      isActive: false,
       ratePerKm: vehicleData.perKmRate || 18,
       minKmPerDay: vehicleData.minKmPerDay || 250,
       driverAllowance: vehicleData.driverBata || 450,
@@ -242,28 +244,39 @@ export function VendorDataProvider({ children }) {
       images: Array.isArray(vehicleData.images) && vehicleData.images.length > 0 ? vehicleData.images : (vehicleData.image ? [vehicleData.image] : [])
     };
 
-    // 1. Write to backend API
+    // 1. Write to backend API (MongoDB)
     try {
       const res = await vehicleService.create(newVehicle);
       if (res?.data) {
         Object.assign(newVehicle, res.data);
       }
     } catch (err) {
-      console.warn('Vehicle backend registration deferred:', err);
+      console.error('Failed to save vendor vehicle to database:', err);
+      toast.error(err?.response?.data?.message || 'Failed to save vehicle to database. Please try again.');
+      return null;
     }
 
-    // 2. Write to authoritative shared TripContext
+    // 2. Write to authoritative shared TripContext (skip duplicate backend POST)
     if (tripCtx && tripCtx.addVehicle) {
-      tripCtx.addVehicle(newVehicle);
+      tripCtx.addVehicle(newVehicle, { skipBackendSync: true });
     }
 
-    // 3. Update local Vendor state & storage (avoiding duplicates)
+    // 3. Notify Admin in-app to review & approve
+    if (tripCtx && tripCtx.pushAdminNotification) {
+      tripCtx.pushAdminNotification(
+        'New Vendor Vehicle Pending Approval',
+        `${vendorDisplayName} added ${newVehicle.brand} ${newVehicle.model} (${newVehicle.regNo}). Please review and approve to add to fleet.`,
+        { type: 'fleet', priority: 'High', actionUrl: '/admin/fleet?tab=approvals' }
+      );
+    }
+
+    // 4. Update local Vendor state & storage (avoiding duplicates)
     setLocalVehicles((prev) => [
       newVehicle,
       ...prev.filter((v) => v.id !== newVehicle.id && (v.regNo || '').replace(/\s+/g, '').toUpperCase() !== (newVehicle.regNo || '').replace(/\s+/g, '').toUpperCase())
     ]);
-    logActivity('Vehicle Added', `${newVehicle.brand} ${newVehicle.model} (${newVehicle.regNo}) registered under ${vendorDisplayName}`);
-    toast.success(`Vehicle ${newVehicle.regNo} successfully added to fleet under ${vendorDisplayName}!`);
+    logActivity('Vehicle Submitted for Approval', `${newVehicle.brand} ${newVehicle.model} (${newVehicle.regNo}) submitted under ${vendorDisplayName}`);
+    toast.success(`Vehicle ${newVehicle.regNo} saved & sent to Admin for approval!`);
     return newVehicle;
   };
 

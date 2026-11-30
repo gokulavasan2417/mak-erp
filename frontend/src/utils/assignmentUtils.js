@@ -58,6 +58,7 @@ export function getVehiclesForBooking(booking, vehicles = [], bookings = []) {
   const otherVehiclesAvailable = [];
 
   vehicles.forEach((veh) => {
+    if (veh.isDeleted || veh.status === 'Pending Approval' || veh.status === 'Rejected' || veh.status === 'Inactive' || veh.approvalStatus === 'Pending Approval' || veh.approvalStatus === 'Rejected') return;
     const isCompanyOwned = !veh.vendorId || veh.ownership === 'MAK Owned' || veh.ownership === 'Company Owned';
     
     // Check model match

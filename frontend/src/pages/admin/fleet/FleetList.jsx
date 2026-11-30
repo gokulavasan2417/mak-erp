@@ -48,7 +48,7 @@ export function FleetList() {
   const navigate = useNavigate();
   const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { vehicles, vendors = [], updateVehicle, updateVehicleStatus } = useAdminData();
+  const { vehicles, vendors = [], updateVehicle, updateVehicleStatus, approveVendorVehicle, rejectVendorVehicle } = useAdminData();
 
   // Quick Edit Car Photo Modal State
   const [editCarImageModalVehicle, setEditCarImageModalVehicle] = useState(null);
@@ -145,8 +145,13 @@ export function FleetList() {
     )
   );
 
+  const pendingApprovalVehicles = useMemo(
+    () => vehicles.filter((v) => v && v.isDeleted !== true && (v.status === 'Pending Approval' || v.approvalStatus === 'Pending Approval')),
+    [vehicles]
+  );
+
   const activeVehicles = useMemo(
-    () => vehicles.filter((v) => v && v.isDeleted !== true && v.status !== 'Inactive'),
+    () => vehicles.filter((v) => v && v.isDeleted !== true && v.status !== 'Inactive' && v.status !== 'Pending Approval' && v.status !== 'Rejected' && v.approvalStatus !== 'Pending Approval' && v.approvalStatus !== 'Rejected'),
     [vehicles]
   );
 
@@ -298,7 +303,7 @@ export function FleetList() {
             cursor: 'pointer'
           }}
         >
-          All Fleet Vehicles ({vehicles.length})
+          All Fleet Vehicles ({activeVehicles.length})
         </button>
 
         <button
@@ -338,7 +343,120 @@ export function FleetList() {
         >
           <Wrench size={15} /> Maintenance Logs
         </button>
+
+        <button
+          onClick={() => setSearchParams({ tab: 'approvals' })}
+          style={{
+            padding: '0.6rem 1.2rem',
+            fontSize: '0.875rem',
+            fontWeight: activeTab === 'approvals' ? 700 : 600,
+            color: activeTab === 'approvals' ? '#ffffff' : (pendingApprovalVehicles.length > 0 ? '#b45309' : '#64748b'),
+            backgroundColor: activeTab === 'approvals' ? '#d97706' : (pendingApprovalVehicles.length > 0 ? '#fffbeb' : 'transparent'),
+            borderRadius: '8px',
+            border: pendingApprovalVehicles.length > 0 && activeTab !== 'approvals' ? '1px solid #fde68a' : 'none',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.45rem'
+          }}
+        >
+          <ShieldCheck size={15} /> Pending Vendor Approvals ({pendingApprovalVehicles.length})
+        </button>
       </div>
+
+      {/* Tab 0: Pending Vendor Vehicle Approvals */}
+      {activeTab === 'approvals' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+          {pendingApprovalVehicles.length === 0 ? (
+            <div style={{ padding: '3.5rem', textAlign: 'center', backgroundColor: '#ffffff', borderRadius: '16px', border: '1px solid #e2e8f0' }}>
+              <CheckCircle2 size={42} style={{ color: '#16a34a', margin: '0 auto 0.75rem' }} />
+              <h3 style={{ fontSize: '1.1rem', fontWeight: 700, color: '#0f172a', margin: 0 }}>No Pending Vehicle Approvals</h3>
+              <p style={{ fontSize: '0.85rem', color: '#64748b', marginTop: '0.35rem' }}>
+                All vendor-submitted vehicles have been reviewed.
+              </p>
+            </div>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(350px, 1fr))', gap: '1.25rem' }}>
+              {pendingApprovalVehicles.map((v) => (
+                <div
+                  key={v.id}
+                  style={{
+                    backgroundColor: '#ffffff',
+                    borderRadius: '16px',
+                    border: '1.5px solid #fde68a',
+                    boxShadow: '0 2px 6px rgba(0,0,0,0.05)',
+                    overflow: 'hidden',
+                    display: 'flex',
+                    flexDirection: 'column'
+                  }}
+                >
+                  <div style={{ padding: '0.75rem 1rem', backgroundColor: '#fffbeb', borderBottom: '1px solid #fde68a', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: '0.75rem', fontWeight: 800, color: '#92400e', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                      <Clock size={14} /> PENDING ADMIN APPROVAL
+                    </span>
+                    <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#2C3480', backgroundColor: '#eef2ff', padding: '0.2rem 0.5rem', borderRadius: '6px' }}>
+                      {v.category}
+                    </span>
+                  </div>
+
+                  <div style={{ padding: '1.25rem', display: 'flex', flexDirection: 'column', gap: '0.875rem', flex: 1 }}>
+                    <div style={{ display: 'flex', gap: '0.875rem', alignItems: 'center' }}>
+                      <img
+                        src={v.image || (Array.isArray(v.images) && v.images[0]) || 'https://images.unsplash.com/photo-1541899481282-d53bffe3c35d?auto=format&fit=crop&w=900&q=80'}
+                        alt={v.name}
+                        style={{ width: '88px', height: '62px', borderRadius: '10px', objectFit: 'cover', border: '1px solid #e2e8f0' }}
+                      />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: '#0f172a', margin: 0 }}>
+                          {v.brand} {v.model || v.name}
+                        </h3>
+                        <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#2C3480', fontFamily: 'monospace', marginTop: '0.15rem' }}>
+                          {v.regNo || v.numberPlate}
+                        </div>
+                        <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.15rem' }}>
+                          {v.seating || `${v.seatingCapacity || 4} Seater`} &bull; {v.fuelType || 'Diesel'} &bull; ₹{v.ratePerKm || v.pricePerKm || 15}/km
+                        </div>
+                      </div>
+                    </div>
+
+                    <div style={{ backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '0.75rem', fontSize: '0.8rem' }}>
+                      <div style={{ fontSize: '0.68rem', fontWeight: 800, color: '#64748b', textTransform: 'uppercase', marginBottom: '0.25rem' }}>
+                        Submitted By Vendor Partner
+                      </div>
+                      <div style={{ fontWeight: 800, color: '#0f172a', fontSize: '0.9rem' }}>
+                        {v.vendorName || 'Partner Vendor'}
+                      </div>
+                      <div style={{ fontSize: '0.75rem', color: '#475569', marginTop: '0.15rem' }}>
+                        ID: {v.vendorCode || v.vendorId || 'N/A'} {v.vendorContact ? `• ${v.vendorContact}` : ''} {v.vendorCity ? `• ${v.vendorCity}` : ''}
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', gap: '0.625rem', marginTop: 'auto', paddingTop: '0.5rem' }}>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        style={{ flex: 1, color: '#dc2626', borderColor: '#fecaca', fontWeight: 700 }}
+                        onClick={() => rejectVendorVehicle && rejectVendorVehicle(v.id)}
+                      >
+                        Reject
+                      </Button>
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        style={{ flex: 2, backgroundColor: '#16a34a', borderColor: '#15803d', fontWeight: 700 }}
+                        onClick={() => approveVendorVehicle && approveVendorVehicle(v.id)}
+                        leftIcon={<CheckCircle2 size={15} />}
+                      >
+                        Approve &amp; Add to Fleet
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Tab 1: All Vehicles */}
       {activeTab === 'vehicles' && (

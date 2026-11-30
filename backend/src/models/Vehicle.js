@@ -39,7 +39,7 @@ const vehicleSchema = new mongoose.Schema(
     isAC: { type: Boolean, default: true },
     features: { type: [String], default: [] },
     amenities: { type: [String], default: [] },
-    status: { type: String, default: 'Available', enum: ['Available', 'On Duty', 'Maintenance', 'Inactive', 'Reserved', 'On Trip', 'Unavailable'] },
+    status: { type: String, default: 'Available', enum: ['Available', 'On Duty', 'Maintenance', 'Inactive', 'Reserved', 'On Trip', 'Unavailable', 'Pending Approval', 'Rejected'] },
     ownership: { type: String, default: 'Company Owned', enum: ['Company Owned', 'Vendor Attached', 'Attached', 'MAK Owned', 'Vendor Owned'] },
     ownershipType: { type: String, default: 'Company Owned' },
     vendorId: { type: String, default: '' },
@@ -53,7 +53,11 @@ const vehicleSchema = new mongoose.Schema(
     insuranceExpiry: { type: String, default: '' },
     fitnessExpiry: { type: String, default: '' },
     permitExpiry: { type: String, default: '' },
-    odometerKm: { type: Number, default: 0 }
+    odometerKm: { type: Number, default: 0 },
+    approvalStatus: { type: String, default: 'Approved', enum: ['Pending Approval', 'Approved', 'Rejected'] },
+    approvedBy: { type: String, default: '' },
+    approvedAt: { type: Date, default: null },
+    rejectionReason: { type: String, default: '' }
   },
   {
     timestamps: true,
