@@ -1220,13 +1220,16 @@ export function BookingDetails() {
                     </Button>
                   </div>
 
-                  {isUsingAdminFallbackDrivers && (
-                    <div style={{ padding: '0.75rem 1rem', backgroundColor: '#EFF6FF', border: '1px solid #BFDBFE', borderRadius: '10px', fontSize: '0.8125rem', color: '#1E40AF', fontWeight: 600 }}>
-                      ℹ️ No available drivers found on the vendor&apos;s side — showing available MAK in-house drivers as fallback.
+                  {(activeVehicle?.isVendorVehicle || activeVehicle?.vendorId || activeVehicle?.ownership === 'Vendor Attached' || activeVehicle?.ownership === 'Vendor Owned' || booking.assignedVendorId) ? (
+                    <div style={{ padding: '1.25rem', backgroundColor: '#EEF2FF', borderRadius: '12px', border: '1.5px dashed #6366F1', textAlign: 'center' }}>
+                      <div style={{ fontWeight: 800, color: '#2C3480', fontSize: '0.95rem' }}>
+                        ⏳ Awaiting Vendor Driver Selection
+                      </div>
+                      <div style={{ fontSize: '0.8125rem', color: '#475569', marginTop: '0.35rem', lineHeight: 1.5 }}>
+                        This booking uses a vendor vehicle ({activeVehicle?.vendorName || booking.assignedVendorName || 'Partner Vendor'}). The vendor will select their driver from the Vendor App or Vendor Portal — once selected, you can confirm the booking here.
+                      </div>
                     </div>
-                  )}
-
-                  {eligibleDrivers.length === 0 ? (
+                  ) : eligibleDrivers.length === 0 ? (
                     <div style={{ padding: '1.5rem', backgroundColor: '#FFFBEB', borderRadius: '10px', border: '1px solid #FDE68A', textAlign: 'center' }}>
                       <AlertTriangle size={32} color="#D97706" style={{ margin: '0 auto 0.5rem' }} />
                       <div style={{ fontWeight: 700, color: '#B45309' }}>No Available Drivers</div>
