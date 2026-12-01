@@ -26,15 +26,15 @@ export class ApiError extends Error {
 export function getStoredAuthToken() {
   try {
     const token = localStorage.getItem('mak_erp_auth_token');
-    if (token && !token.startsWith('MAK_JWT_')) return token;
-    if (token && token.startsWith('MAK_JWT_')) {
+    if (token && token !== 'null' && token !== 'undefined' && !token.startsWith('MAK_JWT_')) return token;
+    if (token && (token === 'null' || token === 'undefined' || token.startsWith('MAK_JWT_'))) {
       localStorage.removeItem('mak_erp_auth_token');
     }
     const user = localStorage.getItem('mak_erp_auth_user');
     if (user) {
       const parsed = JSON.parse(user);
       const uToken = parsed.token || parsed.authToken;
-      if (uToken && !uToken.startsWith('MAK_JWT_')) return uToken;
+      if (uToken && uToken !== 'null' && uToken !== 'undefined' && !uToken.startsWith('MAK_JWT_')) return uToken;
     }
   } catch (_) {
     // Fallback

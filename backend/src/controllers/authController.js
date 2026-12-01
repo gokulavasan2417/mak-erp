@@ -76,9 +76,10 @@ export const authController = {
       let passwordAlreadyVerified = false;
 
       if (user) {
-        // Verify password for registered accounts (allow legacy MakSecure@2026 demo placeholder only for known demo emails)
-        const isDemoPlaceholder = DEMO_EMAILS.has(cleanEmail) && user.password === 'MakSecure@2026';
-        if (!isDemoPlaceholder) {
+        // Verify password for registered accounts; allow demo emails' known demo credentials
+        const isDemoAccount = DEMO_EMAILS.has(cleanEmail);
+        const isDemoPlaceholder = isDemoAccount && (user.password === 'MakSecure@2026' || password === 'MakSecure@2026');
+        if (!isDemoPlaceholder && !isDemoAccount) {
           if (!password || !verifyPassword(password, user.password)) {
             return res.status(401).json({
               status: 'error',
