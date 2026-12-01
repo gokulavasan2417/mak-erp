@@ -336,7 +336,15 @@ export function VehicleList() {
                     </div>
 
                     <div style={{ position: 'absolute', top: '0.75rem', right: '0.75rem' }}>
-                      <StatusBadge status={veh.status} />
+                      <StatusBadge
+                        status={
+                          veh.approvalStatus === 'Pending Approval' || veh.status === 'Pending Approval'
+                            ? 'Pending Approval'
+                            : veh.approvalStatus === 'Rejected' || veh.status === 'Rejected'
+                            ? 'Rejected'
+                            : veh.status
+                        }
+                      />
                     </div>
 
                     {hasExpiringDoc && (
@@ -451,15 +459,17 @@ export function VehicleList() {
                           <Edit size={14} />
                         </Button>
 
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setMaintenanceModalVehicle(veh)}
-                          title={veh.status === 'Maintenance' ? 'Complete Maintenance' : 'Mark for Maintenance'}
-                          style={{ color: veh.status === 'Maintenance' ? '#16a34a' : '#d97706' }}
-                        >
-                          <Wrench size={14} />
-                        </Button>
+                        {veh.approvalStatus !== 'Pending Approval' && veh.status !== 'Pending Approval' && veh.approvalStatus !== 'Rejected' && veh.status !== 'Rejected' && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setMaintenanceModalVehicle(veh)}
+                            title={veh.status === 'Maintenance' ? 'Complete Maintenance' : 'Mark for Maintenance'}
+                            style={{ color: veh.status === 'Maintenance' ? '#16a34a' : '#d97706' }}
+                          >
+                            <Wrench size={14} />
+                          </Button>
+                        )}
 
                         <Button
                           variant="outline"
@@ -531,7 +541,15 @@ export function VehicleList() {
                       ₹{v.perKmRate}
                     </td>
                     <td style={{ padding: '0.875rem 1rem' }}>
-                      <StatusBadge status={v.status} />
+                      <StatusBadge
+                        status={
+                          v.approvalStatus === 'Pending Approval' || v.status === 'Pending Approval'
+                            ? 'Pending Approval'
+                            : v.approvalStatus === 'Rejected' || v.status === 'Rejected'
+                            ? 'Rejected'
+                            : v.status
+                        }
+                      />
                     </td>
                     <td style={{ padding: '0.875rem 1rem', textAlign: 'right' }}>
                       <div style={{ display: 'inline-flex', gap: '0.35rem' }}>

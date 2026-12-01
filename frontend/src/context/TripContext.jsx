@@ -320,9 +320,18 @@ export function TripProvider({ children }) {
                 (local && Array.isArray(local.images) && local.images.length > 0 ? local.images : null) ||
                 (chosenImg ? [chosenImg] : []);
 
+              const resolvedStatus =
+                remote.approvalStatus === 'Pending Approval' || remote.status === 'Pending Approval'
+                  ? 'Pending Approval'
+                  : remote.approvalStatus === 'Rejected' || remote.status === 'Rejected'
+                  ? 'Rejected'
+                  : remote.status || local?.status || 'Available';
+
               const mergedVehicle = {
                 ...(local || {}),
                 ...remote,
+                status: resolvedStatus,
+                approvalStatus: remote.approvalStatus || (resolvedStatus === 'Pending Approval' ? 'Pending Approval' : resolvedStatus === 'Rejected' ? 'Rejected' : 'Approved'),
                 ownership: isVendor ? 'Vendor Attached' : (remote.ownership || local?.ownership || 'MAK Owned'),
                 ownershipType: isVendor ? 'Vendor Owned' : (remote.ownershipType || local?.ownershipType || 'Company Owned'),
                 vendorId: remote.vendorId || local?.vendorId || (isVendor ? 'VND-101' : ''),

@@ -105,7 +105,13 @@ export const vehicleController = {
           documents: v.documents || {},
           inclusions: Array.isArray(v.inclusions) ? v.inclusions : [],
           exclusions: Array.isArray(v.exclusions) ? v.exclusions : [],
-          status: v.status || 'Available',
+          approvalStatus: v.approvalStatus || (v.status === 'Pending Approval' ? 'Pending Approval' : v.status === 'Rejected' ? 'Rejected' : 'Approved'),
+          status:
+            v.approvalStatus === 'Pending Approval' || v.status === 'Pending Approval'
+              ? 'Pending Approval'
+              : v.approvalStatus === 'Rejected' || v.status === 'Rejected'
+              ? 'Rejected'
+              : v.status || 'Available',
           ownership: isVendor ? 'Vendor Attached' : (v.ownership || 'MAK Owned'),
           ownershipType: isVendor ? 'Vendor Owned' : (v.ownershipType || 'Company Owned'),
           vendorId: v.vendorId || (isVendor ? 'VND-101' : ''),
