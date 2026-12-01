@@ -30,51 +30,88 @@ export function VendorDataProvider({ children }) {
   const tripCtx = useTripContext();
   const { currentUser } = useAuth();
 
-  // Active authenticated vendor ID
-  const activeVendorId = currentUser?.vendorId || (currentUser?.email?.includes('royal') ? 'VND-002' : 'VND-001');
+  // Active authenticated vendor ID (strictly isolated per logged-in vendor)
+  const activeVendorId = currentUser?.vendorId || currentUser?.id || (currentUser?.email?.includes('royal') ? 'VND-002' : 'VND-001');
+  const isDemoApexVendor = activeVendorId === 'VND-001' || currentUser?.email?.toLowerCase() === 'vendor@apexfleet.in';
 
-  // Vendor Profile
-  const [profile, setProfile] = useState(() => {
-    const stored = loadStoredJson('mak_vendor_profile_v6', null);
-    if (stored) return stored;
-    if (currentUser?.role === 'vendor') {
-      return {
-        ...initialVendorProfile,
-        id: activeVendorId,
-        businessName: currentUser.name || initialVendorProfile.businessName,
-        email: currentUser.email || initialVendorProfile.email
-      };
+  const buildProfileFromUser = (user, vId) => {
+    if (isDemoApexVendor && !user?.companyName && !user?.company) {
+      return { ...initialVendorProfile, id: vId, vendorId: vId };
     }
-    return initialVendorProfile;
+    return {
+      ...initialVendorProfile,
+      id: vId,
+      vendorId: vId,
+      vendorCode: vId,
+      businessName: user?.companyName || user?.company || user?.name || 'Partner Vendor',
+      companyName: user?.companyName || user?.company || user?.name || 'Partner Vendor',
+      ownerName: user?.name || user?.fullName || 'Vendor Admin',
+      contactPerson: user?.name || user?.fullName || 'Vendor Admin',
+      email: user?.email || '',
+      phone: user?.phone || user?.mobileNumber || '',
+      gstin: user?.gstin || 'Not registered',
+      city: user?.city || 'Chennai',
+      state: user?.state || 'Tamil Nadu',
+      status: user?.status || 'Active'
+    };
+  };
+
+  // Vendor Profile (scoped per vendorId so Vendor A never leaks into Vendor B)
+  const [profile, setProfile] = useState(() => {
+    const stored = loadStoredJson(`mak_vendor_profile_${activeVendorId}`, null);
+    if (stored && stored.id === activeVendorId) return stored;
+    return buildProfileFromUser(currentUser, activeVendorId);
   });
 
-  const [localVehicles, setLocalVehicles] = useState(() => {
-    // mak_vendor_vehicles_v7 is the legacy local cache - no longer authoritative.
-    // TripContext (synced from MongoDB) is the source of truth for vehicle status.
-    // We start with an empty local list so the backend-synced data always wins.
-    return [];
-  });
-  const [localDrivers, setLocalDrivers] = useState(() => loadStoredJson('mak_vendor_drivers_v7', initialVendorDrivers));
-  const [localRequests, setLocalRequests] = useState(() => loadStoredJson('mak_vendor_requests_v7', initialBookingRequests));
-  const [pricing, setPricing] = useState(() => loadStoredJson('mak_vendor_pricing_v7', initialVendorPricing));
-  const [invoices, setInvoices] = useState(() => loadStoredJson('mak_vendor_invoices_v7', initialVendorInvoices));
-  const [payments, setPayments] = useState(() => loadStoredJson('mak_vendor_payments_v7', initialVendorPayments));
-  const [tickets, setTickets] = useState(() => loadStoredJson('mak_vendor_tickets_v7', initialVendorTickets));
-  const [notifications, setNotifications] = useState(() => loadStoredJson('mak_vendor_notifications_v7', initialVendorNotifications));
-  const [recentActivities, setRecentActivities] = useState(() => loadStoredJson('mak_vendor_activity_v7', []));
+  const [localVehicles, setLocalVehicles] = useState([]);
+  const [localDrivers, setLocalDrivers] = useState(() =>
+    loadStoredJson(`mak_vendor_drivers_${activeVendorId}`, isDemoApexVendor ? initialVendorDrivers : [])
+  );
+  const [localRequests, setLocalRequests] = useState(() =>
+    loadStoredJson(`mak_vendor_requests_${activeVendorId}`, isDemoApexVendor ? initialBookingRequests : [])
+  );
+  const [pricing, setPricing] = useState(() =>
+    loadStoredJson(`mak_vendor_pricing_${activeVendorId}`, isDemoApexVendor ? initialVendorPricing : [])
+  );
+  const [invoices, setInvoices] = useState(() =>
+    loadStoredJson(`mak_vendor_invoices_${activeVendorId}`, isDemoApexVendor ? initialVendorInvoices : [])
+  );
+  const [payments, setPayments] = useState(() =>
+    loadStoredJson(`mak_vendor_payments_${activeVendorId}`, isDemoApexVendor ? initialVendorPayments : [])
+  );
+  const [tickets, setTickets] = useState(() =>
+    loadStoredJson(`mak_vendor_tickets_${activeVendorId}`, isDemoApexVendor ? initialVendorTickets : [])
+  );
+  const [notifications, setNotifications] = useState(() =>
+    loadStoredJson(`mak_vendor_notifications_${activeVendorId}`, isDemoApexVendor ? initialVendorNotifications : [])
+  );
+  const [recentActivities, setRecentActivities] = useState(() =>
+    loadStoredJson(`mak_vendor_activity_${activeVendorId}`, [])
+  );
 
-  useEffect(() => { saveStoredJson('mak_vendor_profile_v7', profile); }, [profile]);
-  // NOTE: We no longer persist localVehicles to localStorage.
-  // Vehicle status is authoritative in MongoDB (via TripContext sync), not in localStorage.
-  // useEffect(() => { saveStoredJson('mak_vendor_vehicles_v7', localVehicles); }, [localVehicles]);
-  useEffect(() => { saveStoredJson('mak_vendor_drivers_v7', localDrivers); }, [localDrivers]);
-  useEffect(() => { saveStoredJson('mak_vendor_requests_v7', localRequests); }, [localRequests]);
-  useEffect(() => { saveStoredJson('mak_vendor_pricing_v7', pricing); }, [pricing]);
-  useEffect(() => { saveStoredJson('mak_vendor_invoices_v7', invoices); }, [invoices]);
-  useEffect(() => { saveStoredJson('mak_vendor_payments_v7', payments); }, [payments]);
-  useEffect(() => { saveStoredJson('mak_vendor_tickets_v7', tickets); }, [tickets]);
-  useEffect(() => { saveStoredJson('mak_vendor_notifications_v7', notifications); }, [notifications]);
-  useEffect(() => { saveStoredJson('mak_vendor_activity_v7', recentActivities); }, [recentActivities]);
+  // Reset vendor-scoped state whenever the logged-in vendor changes
+  useEffect(() => {
+    const storedProfile = loadStoredJson(`mak_vendor_profile_${activeVendorId}`, null);
+    setProfile(storedProfile && storedProfile.id === activeVendorId ? storedProfile : buildProfileFromUser(currentUser, activeVendorId));
+    setLocalDrivers(loadStoredJson(`mak_vendor_drivers_${activeVendorId}`, isDemoApexVendor ? initialVendorDrivers : []));
+    setLocalRequests(loadStoredJson(`mak_vendor_requests_${activeVendorId}`, isDemoApexVendor ? initialBookingRequests : []));
+    setPricing(loadStoredJson(`mak_vendor_pricing_${activeVendorId}`, isDemoApexVendor ? initialVendorPricing : []));
+    setInvoices(loadStoredJson(`mak_vendor_invoices_${activeVendorId}`, isDemoApexVendor ? initialVendorInvoices : []));
+    setPayments(loadStoredJson(`mak_vendor_payments_${activeVendorId}`, isDemoApexVendor ? initialVendorPayments : []));
+    setTickets(loadStoredJson(`mak_vendor_tickets_${activeVendorId}`, isDemoApexVendor ? initialVendorTickets : []));
+    setNotifications(loadStoredJson(`mak_vendor_notifications_${activeVendorId}`, isDemoApexVendor ? initialVendorNotifications : []));
+    setRecentActivities(loadStoredJson(`mak_vendor_activity_${activeVendorId}`, []));
+  }, [activeVendorId, currentUser?.email]);
+
+  useEffect(() => { saveStoredJson(`mak_vendor_profile_${activeVendorId}`, profile); }, [profile, activeVendorId]);
+  useEffect(() => { saveStoredJson(`mak_vendor_drivers_${activeVendorId}`, localDrivers); }, [localDrivers, activeVendorId]);
+  useEffect(() => { saveStoredJson(`mak_vendor_requests_${activeVendorId}`, localRequests); }, [localRequests, activeVendorId]);
+  useEffect(() => { saveStoredJson(`mak_vendor_pricing_${activeVendorId}`, pricing); }, [pricing, activeVendorId]);
+  useEffect(() => { saveStoredJson(`mak_vendor_invoices_${activeVendorId}`, invoices); }, [invoices, activeVendorId]);
+  useEffect(() => { saveStoredJson(`mak_vendor_payments_${activeVendorId}`, payments); }, [payments, activeVendorId]);
+  useEffect(() => { saveStoredJson(`mak_vendor_tickets_${activeVendorId}`, tickets); }, [tickets, activeVendorId]);
+  useEffect(() => { saveStoredJson(`mak_vendor_notifications_${activeVendorId}`, notifications); }, [notifications, activeVendorId]);
+  useEffect(() => { saveStoredJson(`mak_vendor_activity_${activeVendorId}`, recentActivities); }, [recentActivities, activeVendorId]);
 
   const logActivity = (action, details) => {
     const newAct = {
@@ -86,45 +123,59 @@ export function VendorDataProvider({ children }) {
     setRecentActivities((prev) => [newAct, ...prev.slice(0, 19)]);
   };
 
-  // 1. Shared Fleet Vehicles (Filtered by Vendor ID or assigned to Vendor, excluding deleted/archived)
+  // 1. Shared Fleet Vehicles (Strictly isolated to the active authenticated vendor)
   const vehicles = useMemo(() => {
     if (!tripCtx || !tripCtx.vehicles) return [];
+    const cleanActiveId = String(activeVendorId || '').toUpperCase();
+    const cleanBusinessName = String(profile.businessName || '').trim().toLowerCase();
     return tripCtx.vehicles.filter((v) => {
-      if (v.isDeleted === true || v.status === 'Inactive') return false;
-      const vId = String(v.vendorId || '').toUpperCase();
-      const cleanActiveId = String(activeVendorId || '').toUpperCase();
+      if (!v || v.isDeleted === true || v.status === 'Inactive') return false;
+      const vId = String(v.vendorId || '').trim().toUpperCase();
+      const vCode = String(v.vendorCode || '').trim().toUpperCase();
+      const vName = String(v.vendorName || '').trim().toLowerCase();
       return (
-        vId === cleanActiveId ||
-        (cleanActiveId === 'VND-001' && (vId === 'VND-101' || v.vendorCode === 'MAK-VND-001' || v.id === 'VEH-023')) ||
-        (v.ownership === 'Vendor Attached' && !v.vendorId)
+        (cleanActiveId && vId === cleanActiveId) ||
+        (cleanActiveId && vCode === cleanActiveId) ||
+        (isDemoApexVendor && (vId === 'VND-101' || vCode === 'MAK-VND-001' || v.id === 'VEH-023')) ||
+        (cleanBusinessName && cleanBusinessName !== 'partner vendor' && vName === cleanBusinessName)
       );
     });
-  }, [tripCtx?.vehicles, activeVendorId]);
+  }, [tripCtx?.vehicles, activeVendorId, isDemoApexVendor, profile.businessName]);
 
-  // 2. Shared Drivers (Vendor-scoped, synced from MongoDB `drivers` + `vendordrivers`)
+  // 2. Shared Drivers (Strictly isolated to the active authenticated vendor)
   const drivers = useMemo(() => {
-    if (!tripCtx || !tripCtx.drivers) return localDrivers;
+    if (!tripCtx || !tripCtx.drivers) return isDemoApexVendor ? localDrivers : [];
     const cleanActiveId = String(activeVendorId || '').toUpperCase();
+    const cleanBusinessName = String(profile.businessName || '').trim().toLowerCase();
     const vendorDrivers = tripCtx.drivers.filter((d) => {
-      if (d.isDeleted === true || d.status === 'Inactive') return false;
-      const dVendorId = String(d.vendorId || '').toUpperCase();
-      const dVendorObjId = String(d.vendorObjectId || '').toUpperCase();
+      if (!d || d.isDeleted === true || d.status === 'Inactive') return false;
+      const dVendorId = String(d.vendorId || '').trim().toUpperCase();
+      const dVendorObjId = String(d.vendorObjectId || '').trim().toUpperCase();
+      const dCompany = String(d.company || d.vendorName || '').trim().toLowerCase();
       return (
         (cleanActiveId && (dVendorId === cleanActiveId || dVendorObjId === cleanActiveId)) ||
-        (cleanActiveId === 'VND-001' && (dVendorId === 'VND-101' || dVendorId === 'VND-001')) ||
-        (profile.businessName && (d.company === profile.businessName || d.vendorName === profile.businessName))
+        (isDemoApexVendor && (dVendorId === 'VND-101' || dVendorId === 'VND-001')) ||
+        (cleanBusinessName && cleanBusinessName !== 'partner vendor' && dCompany === cleanBusinessName)
       );
     });
     if (vendorDrivers.length > 0) return vendorDrivers;
-    return localDrivers;
-  }, [tripCtx?.drivers, activeVendorId, profile.businessName, localDrivers]);
+    return isDemoApexVendor ? localDrivers : [];
+  }, [tripCtx?.drivers, activeVendorId, isDemoApexVendor, profile.businessName, localDrivers]);
 
-  // 3. Shared Bookings & Trips
+  // 3. Shared Bookings & Trips (Strictly isolated to the active authenticated vendor)
   const bookings = useMemo(() => {
-    if (!tripCtx || !tripCtx.bookings) return initialVendorBookings;
+    if (!tripCtx || !tripCtx.bookings) return isDemoApexVendor ? initialVendorBookings : [];
     const vehicleIds = new Set(vehicles.map((v) => v.id));
+    const cleanActiveId = String(activeVendorId || '').toUpperCase();
     const vendorBookings = tripCtx.bookings
-      .filter((b) => b.vendorId === activeVendorId || vehicleIds.has(b.vehicleId) || vehicleIds.has(b.assignedVehicle?.id))
+      .filter((b) => {
+        const bVndId = String(b.assignedVendorId || b.vendorId || '').toUpperCase();
+        return (
+          (cleanActiveId && bVndId === cleanActiveId) ||
+          vehicleIds.has(b.vehicleId) ||
+          vehicleIds.has(b.assignedVehicle?.id)
+        );
+      })
       .map((b) => ({
         id: b.id,
         bookingId: b.id,
@@ -153,8 +204,8 @@ export function VendorDataProvider({ children }) {
       }));
 
     if (vendorBookings.length > 0) return vendorBookings;
-    return initialVendorBookings;
-  }, [tripCtx, vehicles, activeVendorId]);
+    return isDemoApexVendor ? initialVendorBookings : [];
+  }, [tripCtx, vehicles, activeVendorId, isDemoApexVendor]);
 
   const trips = useMemo(() => {
     return bookings.map((b) => ({
@@ -228,15 +279,15 @@ export function VendorDataProvider({ children }) {
       });
 
     if (openBookings.length > 0) return openBookings;
-    return localRequests;
-  }, [tripCtx, activeVendorId, vehicles, localRequests]);
+    return isDemoApexVendor ? localRequests : [];
+  }, [tripCtx, activeVendorId, isDemoApexVendor, vehicles, localRequests]);
 
   // --- ACTIONS (Write to shared state & local) ---
   const addVehicle = async (vehicleData) => {
     const newId = generateId('VEH', { useYear: false });
-    const vendorDisplayName = profile.businessName || profile.companyName || currentUser?.name || 'Apex Fleet Solutions Pvt Ltd';
-    const vendorDisplayCode = profile.vendorCode || 'MAK-VND-001';
-    const vendorPhone = profile.phone || currentUser?.phone || '+91 98840 55112';
+    const vendorDisplayName = profile.businessName || profile.companyName || currentUser?.name || 'Partner Vendor';
+    const vendorDisplayCode = activeVendorId;
+    const vendorPhone = profile.phone || currentUser?.phone || '';
     const vendorCity = profile.city || 'Chennai';
     const vName = vehicleData.name || `${vehicleData.brand || ''} ${vehicleData.model || ''}`.trim() || vehicleData.regNo || 'Vendor Attached Vehicle';
 
@@ -244,7 +295,7 @@ export function VendorDataProvider({ children }) {
       ...vehicleData,
       id: newId,
       name: vName,
-      vendorId: profile.vendorId || activeVendorId || 'VND-101',
+      vendorId: activeVendorId,
       vendorName: vendorDisplayName,
       vendorCode: vendorDisplayCode,
       vendorContact: vendorPhone,

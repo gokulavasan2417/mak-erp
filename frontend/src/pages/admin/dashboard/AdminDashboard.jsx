@@ -38,12 +38,45 @@ import {
   BookingProfitabilityChart
 } from '../../../components/common/ExpenseCharts';
 import { useAdminData } from '../../../context/AdminDataContext';
+import { useToast } from '../../../context/ToastContext';
 import { apiClient } from '../../../services';
 import { formatDateDMY, isBookingToday, isBookingActive, isBookingUpcoming, isBookingCompleted } from '../../../utils/dateUtils';
 
 export function AdminDashboard() {
   const navigate = useNavigate();
   const location = useLocation();
+  const toast = useToast();
+  const [pendingApprovals, setPendingApprovals] = useState([]);
+  const [approvalBusyId, setApprovalBusyId] = useState(null);
+
+  useEffect(() => {
+    let mounted = true;
+    apiClient
+      .get('/auth/pending-approvals')
+      .then((res) => {
+        if (mounted && Array.isArray(res?.data)) {
+          setPendingApprovals(res.data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const handleAccountApproval = async (userId, action) => {
+    if (approvalBusyId) return;
+    setApprovalBusyId(userId);
+    try {
+      const res = await apiClient.post(`/auth/approvals/${userId}/${action}`, {});
+      setPendingApprovals((prev) => prev.filter((u) => u._id !== userId));
+      toast?.success?.(res?.message || `Account ${action}d successfully!`);
+    } catch (err) {
+      toast?.error?.(err?.message || `Failed to ${action} account.`);
+    } finally {
+      setApprovalBusyId(null);
+    }
+  };
   const {
     bookings = [],
     vehicles = [],
@@ -604,6 +637,78 @@ export function AdminDashboard() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', width: '100%', maxWidth: '100%', boxSizing: 'border-box' }}>
+      {/* Pending Account Registrations (Drivers, Vendors, Staff, Accountants) */}
+      {pendingApprovals.length > 0 && (
+        <div
+          style={{
+            backgroundColor: '#fffbeb',
+            border: '1.5px solid #fde68a',
+            borderRadius: '16px',
+            padding: '1rem 1.25rem',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.75rem'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <ShieldCheck size={18} style={{ color: '#d97706' }} />
+              <strong style={{ fontSize: '0.95rem', color: '#92400e' }}>
+                Pending Portal Registrations ({pendingApprovals.length})
+              </strong>
+              <span style={{ fontSize: '0.78rem', color: '#b45309' }}>
+                New Drivers, Vendors, Staff &amp; Accountants waiting for Admin approval
+              </span>
+            </div>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '0.75rem' }}>
+            {pendingApprovals.map((u) => (
+              <div
+                key={u._id}
+                style={{
+                  backgroundColor: '#ffffff',
+                  border: '1px solid #fde68a',
+                  borderRadius: '12px',
+                  padding: '0.875rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.5rem'
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+                  <strong style={{ fontSize: '0.9rem', color: '#0f172a' }}>{u.fullName || u.name}</strong>
+                  <Badge variant="warning" size="sm">{String(u.role || '').toUpperCase()}</Badge>
+                </div>
+                <div style={{ fontSize: '0.78rem', color: '#64748b' }}>
+                  {u.email} {u.phone ? `• ${u.phone}` : ''}
+                  {u.company ? ` • ${u.company}` : ''}
+                </div>
+                <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.25rem' }}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={approvalBusyId === u._id}
+                    onClick={() => handleAccountApproval(u._id, 'reject')}
+                    style={{ flex: 1, color: '#dc2626', borderColor: '#fecaca' }}
+                  >
+                    Reject
+                  </Button>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    disabled={approvalBusyId === u._id}
+                    onClick={() => handleAccountApproval(u._id, 'approve')}
+                    style={{ flex: 2, backgroundColor: '#16a34a', borderColor: '#15803d', color: '#ffffff' }}
+                  >
+                    {approvalBusyId === u._id ? 'Processing...' : 'Approve Account'}
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Top Banner & Quick Actions */}
       <div
         style={{

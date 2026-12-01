@@ -6,6 +6,7 @@ import { AuditLog } from '../models/AuditLog.js';
 import { Driver } from '../models/Driver.js';
 import { Vendor } from '../models/Vendor.js';
 import { Employee } from '../models/Employee.js';
+import { Notification } from '../models/Notification.js';
 import { processUploadedFile, processBase64Avatar, avatarUpload } from '../middleware/uploadMiddleware.js';
 import { signToken } from '../utils/jwtUtils.js';
 import multer from 'multer';
@@ -46,6 +47,38 @@ const DEMO_EMAILS = new Set([
   'vendor@apexfleet.in',
   'vendor@maktours.com'
 ]);
+
+const PORTAL_ROLE_MAP = {
+  company_admin: ['company_admin', 'admin', 'operations', 'fleet_manager'],
+  admin: ['company_admin', 'admin', 'operations', 'fleet_manager'],
+  super_admin: ['super_admin'],
+  'super-admin': ['super_admin'],
+  accountant: ['accountant', 'finance_admin'],
+  finance_admin: ['accountant', 'finance_admin'],
+  driver: ['driver'],
+  vendor: ['vendor'],
+  employee: ['staff', 'employee'],
+  staff: ['staff', 'employee']
+};
+
+function getPortalLabel(userRole) {
+  const r = String(userRole || '').toLowerCase();
+  if (r === 'super_admin') return 'Super Admin';
+  if (['company_admin', 'admin', 'operations', 'fleet_manager'].includes(r)) return 'Company Admin';
+  if (['accountant', 'finance_admin'].includes(r)) return 'Accountant';
+  if (r === 'driver') return 'Driver';
+  if (r === 'vendor') return 'Vendor';
+  if (['staff', 'employee'].includes(r)) return 'Staff';
+  return userRole;
+}
+
+function isRoleAllowedForPortal(userRole, selectedPortal) {
+  if (!selectedPortal) return true;
+  const portalKey = String(selectedPortal).toLowerCase().trim();
+  const allowed = PORTAL_ROLE_MAP[portalKey];
+  if (!allowed) return true;
+  return allowed.includes(String(userRole || '').toLowerCase().trim());
+}
 
 export const uploadAvatarMiddleware = (req, res, next) => {
   const upload = avatarUpload.single('avatar');
@@ -159,7 +192,7 @@ export const authController = {
       }
 
       // If user found in User collection and is Vendor
-      if (user && (user.role === 'vendor' || role === 'vendor' || user.portal === 'vendor' || cleanEmail.includes('vendor') || cleanEmail.includes('apexfleet') || cleanEmail.includes('royaltravels'))) {
+      if (user && (user.role === 'vendor' || user.portal === 'vendor')) {
         user.role = 'vendor';
         user.portal = 'vendor';
         user.vendorId = user.vendorId || 'VND-001';
@@ -183,7 +216,7 @@ export const authController = {
             role: 'vendor',
             city: 'Chennai',
             state: 'Tamil Nadu',
-            status: 'Active'
+            status: user.status || 'Active'
           });
           linkedVendor = newVnd.toObject();
         }
@@ -192,33 +225,21 @@ export const authController = {
           user.vendorId = linkedVendor.vendorId || linkedVendor.id || user.vendorId;
           user.companyName = linkedVendor.companyName || linkedVendor.name || user.companyName;
           user.company = linkedVendor.companyName || user.company;
-        }
-
-        await User.findByIdAndUpdate(user._id, {
-          $set: {
-            role: 'vendor',
-            portal: 'vendor',
-            vendorId: user.vendorId
+          if (linkedVendor.status && ['Pending', 'Pending Verification', 'Rejected', 'Suspended'].includes(linkedVendor.status)) {
+            user.status = linkedVendor.status;
           }
-        });
+        }
       }
 
       // If user found in User collection and is Driver
-      if (user && (user.role === 'driver' || role === 'driver' || user.portal === 'driver' || cleanEmail.includes('driver'))) {
+      if (user && (user.role === 'driver' || user.portal === 'driver')) {
         user.role = 'driver';
         user.portal = 'driver';
         user.driverBadgeId = user.driverBadgeId || 'DRV-001';
-        await User.findByIdAndUpdate(user._id, {
-          $set: {
-            role: 'driver',
-            portal: 'driver',
-            driverBadgeId: user.driverBadgeId
-          }
-        });
       }
 
       // If user found in User collection and is Accountant / Finance
-      if (user && (user.role === 'accountant' || user.role === 'finance_admin' || role === 'accountant' || cleanEmail.includes('finance') || cleanEmail.includes('accountant'))) {
+      if (user && (user.role === 'accountant' || user.role === 'finance_admin' || user.portal === 'accountant')) {
         user.role = 'accountant';
         user.portal = 'accountant';
         const accountantPermissions = [
@@ -232,13 +253,6 @@ export const authController = {
           'payroll.view', 'driver.settle', 'vendor.pay'
         ];
         user.permissions = accountantPermissions;
-        await User.findByIdAndUpdate(user._id, {
-          $set: {
-            role: 'accountant',
-            portal: 'accountant',
-            permissions: accountantPermissions
-          }
-        });
       }
 
       // 2. If not in User, check Driver collection
@@ -438,6 +452,35 @@ export const authController = {
         user = persisted.toObject();
       }
 
+      // Strict Portal-to-Role Enforcement (skip only for silent token-refresh without role mismatch)
+      if (role && !isRoleAllowedForPortal(user.role, role)) {
+        const expectedPortal = getPortalLabel(user.role);
+        return res.status(403).json({
+          status: 'error',
+          code: 'PORTAL_MISMATCH',
+          message: `This account is registered for the ${expectedPortal} portal. Please select "${expectedPortal}" to sign in.`
+        });
+      }
+
+      // Admin Approval Gate for newly registered Driver / Vendor / Staff / Accountant accounts
+      if (!DEMO_EMAILS.has(cleanEmail)) {
+        const uStatus = String(user.status || '').toLowerCase().trim();
+        if (['pending', 'pending verification', 'under review'].includes(uStatus)) {
+          return res.status(403).json({
+            status: 'error',
+            code: 'ACCOUNT_PENDING_APPROVAL',
+            message: 'Your registration is awaiting Admin approval. You can sign in once the Admin approves your account.'
+          });
+        }
+        if (['rejected', 'suspended', 'inactive'].includes(uStatus)) {
+          return res.status(403).json({
+            status: 'error',
+            code: 'ACCOUNT_REJECTED',
+            message: 'Your account registration was rejected or suspended by Admin.'
+          });
+        }
+      }
+
       // Tenant & License Status Enforcement
       const tenantId = user.tenantId || (user.role === 'super_admin' ? 'system' : 'mak-tours');
       let company = null;
@@ -608,6 +651,10 @@ export const authController = {
 
       const hashedPassword = hashPassword(password);
 
+      const normalizedRegRole = String(role || 'staff').toLowerCase().trim();
+      const requiresAdminApproval = ['vendor', 'driver', 'staff', 'employee', 'accountant', 'finance_admin'].includes(normalizedRegRole);
+      const initialStatus = requiresAdminApproval ? 'Pending Verification' : 'Active';
+
       // 2. Create User account
       const newUser = await User.create({
         fullName: resolvedName,
@@ -616,12 +663,14 @@ export const authController = {
         password: hashedPassword,
         role: isStaffRole ? 'staff' : role,
         portal: assignedPortal,
+        company: req.body.companyName || req.body.company || `${resolvedName} Travels`,
         mobileNumber: resolvedPhone,
         phone: resolvedPhone,
         employeeCode: generatedEmployeeCode,
         vendorId: generatedVendorId,
         avatar: resolvedName.substring(0, 2).toUpperCase(),
-        status: 'Active'
+        isActive: !requiresAdminApproval,
+        status: initialStatus
       });
 
       // 3. Create linked Employee document in MongoDB Atlas
@@ -653,7 +702,7 @@ export const authController = {
           monthlySalary: 42000,
           salary: 42000,
           baseSalary: 42000,
-          status: 'Active',
+          status: initialStatus,
           attendanceToday: 'Not Marked',
           leavesLeft: 18,
           leavesBalance: 18,
@@ -683,7 +732,30 @@ export const authController = {
           role: 'vendor',
           city: 'Chennai',
           state: 'Tamil Nadu',
-          status: 'Active'
+          appRegistrationStatus: 'Pending',
+          status: 'Pending Verification'
+        });
+      }
+
+      // 5. Notify Admin when approval is required
+      if (requiresAdminApproval) {
+        const roleLabel = getPortalLabel(newUser.role);
+        await Notification.create({
+          tenantId: newUser.tenantId || 'mak-tours',
+          recipientRole: 'admin',
+          title: `New ${roleLabel} Registration Pending Approval`,
+          message: `${resolvedName} (${cleanEmail}) registered for the ${roleLabel} portal and is awaiting Admin approval.`,
+          type: 'APPROVAL',
+          priority: 'High',
+          actionUrl: '/admin/dashboard'
+        }).catch(() => {});
+
+        const { password: _, ...pendingSafeUser } = newUser.toObject();
+        return res.status(201).json({
+          status: 'success',
+          pendingApproval: true,
+          message: `Registration submitted for ${roleLabel} portal! Please wait for Admin approval before signing in.`,
+          user: pendingSafeUser
         });
       }
 
@@ -1222,6 +1294,123 @@ export const authController = {
           companyName: newCompany.name,
           status: 'Pending'
         }
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  /**
+   * List pending account registrations awaiting Admin approval
+   */
+  getPendingApprovals: async (req, res, next) => {
+    try {
+      const callerRole = String(req.user?.role || '').toLowerCase();
+      if (!['admin', 'company_admin', 'super_admin'].includes(callerRole)) {
+        return res.status(403).json({ status: 'error', message: 'Admin privileges required.' });
+      }
+      const pendingUsers = await User.find({
+        status: { $in: ['Pending Verification', 'Pending', 'Under Review'] },
+        role: { $in: ['vendor', 'driver', 'staff', 'employee', 'accountant', 'finance_admin'] }
+      })
+        .select('-password')
+        .sort({ createdAt: -1 })
+        .lean();
+
+      return res.status(200).json({ status: 'success', data: pendingUsers });
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  /**
+   * Approve a pending Driver / Vendor / Staff / Accountant registration
+   */
+  approveUser: async (req, res, next) => {
+    try {
+      const callerRole = String(req.user?.role || '').toLowerCase();
+      if (!['admin', 'company_admin', 'super_admin'].includes(callerRole)) {
+        return res.status(403).json({ status: 'error', message: 'Admin privileges required.' });
+      }
+      const { id } = req.params;
+      const user = await User.findByIdAndUpdate(
+        id,
+        { $set: { status: 'Active', isActive: true } },
+        { new: true }
+      ).select('-password');
+
+      if (!user) {
+        return res.status(404).json({ status: 'error', message: 'User registration not found.' });
+      }
+
+      if (user.role === 'vendor') {
+        await Vendor.updateMany(
+          { $or: [{ vendorId: user.vendorId }, { email: user.email }] },
+          { $set: { status: 'Active', appRegistrationStatus: 'Approved' } }
+        );
+      } else if (user.role === 'driver') {
+        await Driver.updateMany(
+          { $or: [{ driverBadgeId: user.driverBadgeId }, { email: user.email }] },
+          { $set: { status: 'Active' } }
+        );
+      } else if (['staff', 'employee'].includes(user.role)) {
+        await Employee.updateMany(
+          { $or: [{ userId: user._id }, { email: user.email }] },
+          { $set: { status: 'Active' } }
+        );
+      }
+
+      return res.status(200).json({
+        status: 'success',
+        message: `${user.fullName || user.name} (${getPortalLabel(user.role)}) approved!`,
+        data: user
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  /**
+   * Reject a pending Driver / Vendor / Staff / Accountant registration
+   */
+  rejectUser: async (req, res, next) => {
+    try {
+      const callerRole = String(req.user?.role || '').toLowerCase();
+      if (!['admin', 'company_admin', 'super_admin'].includes(callerRole)) {
+        return res.status(403).json({ status: 'error', message: 'Admin privileges required.' });
+      }
+      const { id } = req.params;
+      const user = await User.findByIdAndUpdate(
+        id,
+        { $set: { status: 'Rejected', isActive: false } },
+        { new: true }
+      ).select('-password');
+
+      if (!user) {
+        return res.status(404).json({ status: 'error', message: 'User registration not found.' });
+      }
+
+      if (user.role === 'vendor') {
+        await Vendor.updateMany(
+          { $or: [{ vendorId: user.vendorId }, { email: user.email }] },
+          { $set: { status: 'Inactive', appRegistrationStatus: 'Rejected' } }
+        );
+      } else if (user.role === 'driver') {
+        await Driver.updateMany(
+          { $or: [{ driverBadgeId: user.driverBadgeId }, { email: user.email }] },
+          { $set: { status: 'Inactive' } }
+        );
+      } else if (['staff', 'employee'].includes(user.role)) {
+        await Employee.updateMany(
+          { $or: [{ userId: user._id }, { email: user.email }] },
+          { $set: { status: 'Inactive' } }
+        );
+      }
+
+      return res.status(200).json({
+        status: 'success',
+        message: `${user.fullName || user.name} registration rejected.`,
+        data: user
       });
     } catch (err) {
       next(err);

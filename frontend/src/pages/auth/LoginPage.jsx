@@ -233,7 +233,7 @@ export const LoginPage = ({ initialRole = null, initialMode = 'signin' }) => {
 
     setSignUpLoading(true);
     try {
-      await register({
+      const regRes = await register({
         name: signUpName.trim(),
         companyName: signUpCompany.trim(),
         email: signUpEmail.trim(),
@@ -242,7 +242,12 @@ export const LoginPage = ({ initialRole = null, initialMode = 'signin' }) => {
         role: signUpRole
       });
 
-      setSignUpSuccess('Account successfully registered in MAK ERP!');
+      const isPendingApproval = Boolean(regRes?.pendingApproval);
+      setSignUpSuccess(
+        isPendingApproval
+          ? regRes.message || 'Registration submitted! Waiting for Admin approval before you can sign in.'
+          : 'Account successfully registered in MAK ERP!'
+      );
       setSignInEmail(signUpEmail.trim());
       setSignInPassword(signUpPassword);
       setSignInPortal(signUpRole);
@@ -256,8 +261,12 @@ export const LoginPage = ({ initialRole = null, initialMode = 'signin' }) => {
 
       setTimeout(() => {
         handleSwitchToSignIn(true);
-        setSignInSuccess('Account created! Please sign in with your registered credentials.');
-      }, 900);
+        setSignInSuccess(
+          isPendingApproval
+            ? 'Registration submitted! Please wait for Admin approval, then sign in with your email and password.'
+            : 'Account created! Please sign in with your registered credentials.'
+        );
+      }, 1100);
     } catch (err) {
       setSignUpError(err.message || 'Registration failed. Please check details.');
     } finally {

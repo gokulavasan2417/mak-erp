@@ -11,6 +11,9 @@ router.get('/me', requireAuth, authController.getProfile);
 router.put('/me', requireAuth, authController.updateProfile);
 router.post('/upload-avatar', requireAuth, uploadAvatarMiddleware, authController.uploadAvatar);
 router.post('/avatar', requireAuth, uploadAvatarMiddleware, authController.uploadAvatar);
+router.get('/pending-approvals', requireAuth, authController.getPendingApprovals);
+router.post('/approvals/:id/approve', requireAuth, authController.approveUser);
+router.post('/approvals/:id/reject', requireAuth, authController.rejectUser);
 router.post('/logout', authController.logout);
 
 export default router;

@@ -280,7 +280,6 @@ export function AuthProvider({ children }) {
     let backendUser = null;
     let token = null;
 
-    // Call backend API to persist to MongoDB Atlas User & linked portal collections
     const res = await authService.register({
       name: userData.name,
       companyName: userData.companyName,
@@ -289,6 +288,16 @@ export function AuthProvider({ children }) {
       password: userData.password,
       role: role
     });
+
+    // If registration requires Admin approval, do NOT auto-sign in
+    if (res?.pendingApproval || res?.user?.status === 'Pending Verification' || res?.user?.status === 'Pending') {
+      toast.info(res.message || 'Registration submitted! Please wait for Admin approval before signing in.');
+      return {
+        pendingApproval: true,
+        message: res.message,
+        user: res.user
+      };
+    }
 
     if (res?.user) {
       backendUser = res.user;

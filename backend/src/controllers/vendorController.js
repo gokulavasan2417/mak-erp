@@ -121,6 +121,24 @@ export const vendorController = {
         return res.status(404).json({ status: 'error', message: 'Vendor not found' });
       }
 
+      if (updatePayload.status) {
+        await User.updateMany(
+          {
+            role: 'vendor',
+            $or: [
+              ...(updated.vendorId ? [{ vendorId: updated.vendorId }] : []),
+              ...(updated.email ? [{ email: String(updated.email).toLowerCase().trim() }] : [])
+            ]
+          },
+          {
+            $set: {
+              status: updated.status === 'Active' ? 'Active' : 'Rejected',
+              isActive: updated.status === 'Active'
+            }
+          }
+        ).catch(() => {});
+      }
+
       if (req.body.status) {
         notifyVendorStatusToTaxiApp(updated, updated.status, req.body.rejectionReason).catch((e) => {
           console.warn('[VendorController] Non-blocking vendor status sync error:', e.message);
