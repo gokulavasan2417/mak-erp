@@ -61,12 +61,12 @@ export function BookingDetails() {
           </button>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
             <h1 style={{ fontSize: '1.6rem', fontWeight: 800, color: '#0f172a', margin: 0 }}>
-              Booking Manifest #{booking.id}
+              Booking Manifest #{booking.bookingNumber || booking.id}
             </h1>
             <span style={{ fontSize: '0.75rem', fontWeight: 700, backgroundColor: '#EEF0FD', color: '#2C3480', padding: '0.2rem 0.6rem', borderRadius: '6px' }}>
               {booking.bookingCategory}
             </span>
-            <StatusBadge status={booking.bookingStatus} />
+            <StatusBadge status={booking.displayStatus || booking.bookingStatus} />
           </div>
         </div>
 
@@ -130,7 +130,7 @@ export function BookingDetails() {
 
         {/* Right Card: Financial Settlement */}
         <Card>
-          <CardHeader title="Commercial Fare & Payment Settlement" subtitle="B2B breakdown according to 10% platform term" />
+          <CardHeader title="Commercial Fare & Payment Settlement" subtitle={`B2B breakdown according to ${booking.commissionPercent ?? 15}% platform term`} />
           <CardBody style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
             <div style={{ backgroundColor: '#EEF0FD', padding: '1rem', borderRadius: '12px', border: '1px solid #C7CEFA' }}>
               <span style={{ fontSize: '0.75rem', color: '#2C3480', fontWeight: 700, textTransform: 'uppercase' }}>
@@ -151,7 +151,7 @@ export function BookingDetails() {
                 <span style={{ fontWeight: 700 }}>₹{booking.bookingAmount?.toLocaleString('en-IN')}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.4rem 0', borderBottom: '1px solid #f1f5f9' }}>
-                <span style={{ color: '#64748b' }}>Admin Platform Commission (10%):</span>
+                <span style={{ color: '#64748b' }}>Admin Platform Commission ({booking.commissionPercent ?? 15}%):</span>
                 <span style={{ fontWeight: 700, color: '#dc2626' }}>- ₹{booking.adminCommission?.toLocaleString('en-IN')}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.4rem 0', borderBottom: '1px solid #f1f5f9' }}>
@@ -166,16 +166,29 @@ export function BookingDetails() {
               </div>
             </div>
 
-            {/* Assigned vehicle & central driver box */}
+            {/* Assigned vehicle & driver box */}
             <div style={{ backgroundColor: '#f8fafc', padding: '0.85rem', borderRadius: '10px', border: '1px solid #e2e8f0', marginTop: 'auto' }}>
               <div style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 700 }}>DISPATCH FLEET ALLOCATION</div>
               <div style={{ fontWeight: 700, color: '#0f172a', marginTop: '0.2rem' }}>{booking.vehicleName}</div>
               <div style={{ fontSize: '0.8rem', color: '#2C3480', fontWeight: 600, marginTop: '0.2rem' }}>
-                Driver: {booking.driverName || 'Dispatched by MAK Admin'}
+                Driver: {booking.driverName || 'Pending Selection'}
               </div>
-              <div style={{ fontSize: '0.72rem', color: '#64748b', marginTop: '0.15rem' }}>
-                (Driver assigned centrally by MAK Admin Operations Desk)
-              </div>
+              {booking.driverAssignmentStatus === 'Awaiting Vendor Allocation' ? (
+                <div style={{ marginTop: '0.5rem' }}>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    style={{ backgroundColor: '#2C3480', fontWeight: 700 }}
+                    onClick={() => navigate('/vendor/booking-requests')}
+                  >
+                    Select Driver &amp; Confirm to Admin →
+                  </Button>
+                </div>
+              ) : booking.driverAssignmentStatus === 'Pending Admin Confirmation' ? (
+                <div style={{ fontSize: '0.72rem', color: '#d97706', fontWeight: 600, marginTop: '0.2rem' }}>
+                  ⏳ Driver confirmed by you — awaiting Admin final confirmation.
+                </div>
+              ) : null}
             </div>
           </CardBody>
         </Card>

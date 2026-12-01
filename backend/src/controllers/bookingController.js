@@ -850,6 +850,7 @@ export const bookingController = {
         vehicleName: vDisplay,
         driverAssignmentStatus: req.body.driverAssignmentStatus || 'Assigned',
         tripStatus: req.body.tripStatus || 'Awaiting Driver Acceptance',
+        ...(req.body.bookingStatus ? { bookingStatus: req.body.bookingStatus } : {}),
         ...(req.body.vendorAppAssignmentStatus ? { vendorAppAssignmentStatus: req.body.vendorAppAssignmentStatus } : {}),
         ...(req.body.vendorAppAssignmentStatus === 'Allocated by Vendor' ? { makTaxiAllocatedAt: new Date() } : {})
       };

@@ -280,13 +280,59 @@ export function BookingDetails() {
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
 
   // Eligible Drivers: only Approved, Active, Available without schedule conflicts
-  const eligibleDrivers = useMemo(() => {
-    if (!booking) return [];
-    return drivers.filter((d) => {
+  // Eligible Drivers:
+  // If a Vendor-Attached vehicle is allocated, show ONLY that vendor's available drivers first.
+  // Only if no drivers are available on the vendor's side, fall back to MAK in-house available drivers.
+  const { eligibleDrivers, isUsingAdminFallbackDrivers } = useMemo(() => {
+    if (!booking) return { eligibleDrivers: [], isUsingAdminFallbackDrivers: false };
+    const availDrivers = drivers.filter((d) => {
       const avail = isDriverAvailable(d.id, booking.journeyDate, booking.returnDate, booking.id);
       return avail.available || d.id === booking.driverId;
     });
-  }, [drivers, booking, isDriverAvailable]);
+
+    const isVendorVehicle = Boolean(
+      (activeVehicle &&
+        (activeVehicle.vendorId ||
+          activeVehicle.isVendorVehicle ||
+          activeVehicle.ownership === 'Vendor Attached' ||
+          activeVehicle.ownership === 'Vendor Owned')) ||
+        booking.assignedVendorId
+    );
+
+    const adminDrivers = availDrivers.filter(
+      (d) => !d.vendorId && d.ownership !== 'Vendor Attached' && d.ownership !== 'Vendor Owned'
+    );
+
+    if (!isVendorVehicle) {
+      return { eligibleDrivers: adminDrivers, isUsingAdminFallbackDrivers: false };
+    }
+
+    const targetVendorId = String(
+      activeVehicle?.vendorId || booking.assignedVendorId || booking.assignedVendor?.id || ''
+    )
+      .trim()
+      .toUpperCase();
+    const targetVendorName = String(
+      activeVehicle?.vendorName || booking.assignedVendorName || booking.assignedVendor?.name || ''
+    )
+      .trim()
+      .toLowerCase();
+
+    const vendorDrivers = availDrivers.filter((d) => {
+      const dVndId = String(d.vendorId || d.vendorObjectId || '').trim().toUpperCase();
+      const dVndName = String(d.company || d.vendorName || '').trim().toLowerCase();
+      return (
+        (targetVendorId && dVndId === targetVendorId) ||
+        (targetVendorName && dVndName === targetVendorName)
+      );
+    });
+
+    if (vendorDrivers.length > 0) {
+      return { eligibleDrivers: vendorDrivers, isUsingAdminFallbackDrivers: false };
+    }
+
+    return { eligibleDrivers: adminDrivers, isUsingAdminFallbackDrivers: adminDrivers.length > 0 };
+  }, [drivers, booking, activeVehicle, isDriverAvailable]);
 
   // Booking Expenses (Derived strictly from authoritative expenses store)
   const bookingExpenses = useMemo(() => {
@@ -974,8 +1020,10 @@ export function BookingDetails() {
                     </div>
 
                     <div style={{ textAlign: 'right' }}>
-                      {booking.driverAssignmentStatus === 'Accepted' ? (
-                        <Badge variant="success" size="lg">✓ Driver Accepted</Badge>
+                      {booking.driverAssignmentStatus === 'Pending Admin Confirmation' || booking.vendorAppAssignmentStatus === 'Vendor Confirmed - Awaiting Admin' ? (
+                        <Badge variant="warning" size="lg">⏳ Vendor Confirmed • Awaiting Admin Confirm</Badge>
+                      ) : booking.driverAssignmentStatus === 'Accepted' ? (
+                        <Badge variant="success" size="lg">✓ Driver Confirmed</Badge>
                       ) : booking.driverAssignmentStatus === 'Assigned' ? (
                         <Badge variant="warning" size="lg">⏳ Awaiting Acceptance</Badge>
                       ) : (
@@ -983,6 +1031,56 @@ export function BookingDetails() {
                       )}
                     </div>
                   </div>
+
+                  {(booking.driverAssignmentStatus === 'Pending Admin Confirmation' || booking.vendorAppAssignmentStatus === 'Vendor Confirmed - Awaiting Admin') && (
+                    <Button
+                      variant="primary"
+                      onClick={async () => {
+                        try {
+                          const targetId = booking.id || booking.bookingNumber || booking.refId;
+                          const res = await bookingService.assign(targetId, {
+                            driverId: activeDriver.id || booking.driverId,
+                            driverName: activeDriver.name || activeDriver.fullName || booking.driverName,
+                            driverPhone: activeDriver.phone || booking.driverPhone,
+                            vehicleId: activeVehicle?.id || booking.vehicleId,
+                            driverAssignmentStatus: 'Accepted',
+                            tripStatus: 'Confirmed',
+                            bookingStatus: 'Confirmed',
+                            vendorAppAssignmentStatus: 'Confirmed by Admin'
+                          });
+                          if (res?.data) {
+                            setRemoteBooking(res.data);
+                          } else {
+                            setRemoteBooking((prev) => ({
+                              ...(prev || booking),
+                              driverAssignmentStatus: 'Accepted',
+                              tripStatus: 'Confirmed',
+                              bookingStatus: 'Confirmed',
+                              vendorAppAssignmentStatus: 'Confirmed by Admin'
+                            }));
+                          }
+                          toast.success('Booking & vendor driver confirmed!');
+                        } catch (err) {
+                          console.error('Admin confirm booking error:', err);
+                          toast.error('Failed to confirm booking');
+                        }
+                      }}
+                      style={{
+                        width: '100%',
+                        padding: '0.75rem',
+                        borderRadius: '12px',
+                        backgroundColor: '#16a34a',
+                        fontWeight: 700,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '0.5rem'
+                      }}
+                    >
+                      <CheckCircle2 size={18} />
+                      Confirm Booking &amp; Approve Vendor Driver
+                    </Button>
+                  )}
 
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div style={{ fontSize: '0.75rem', color: '#64748b' }}>
@@ -1020,6 +1118,12 @@ export function BookingDetails() {
                       Assign Car &amp; Driver (Dropdowns)
                     </Button>
                   </div>
+
+                  {isUsingAdminFallbackDrivers && (
+                    <div style={{ padding: '0.75rem 1rem', backgroundColor: '#EFF6FF', border: '1px solid #BFDBFE', borderRadius: '10px', fontSize: '0.8125rem', color: '#1E40AF', fontWeight: 600 }}>
+                      ℹ️ No available drivers found on the vendor&apos;s side — showing available MAK in-house drivers as fallback.
+                    </div>
+                  )}
 
                   {eligibleDrivers.length === 0 ? (
                     <div style={{ padding: '1.5rem', backgroundColor: '#FFFBEB', borderRadius: '10px', border: '1px solid #FDE68A', textAlign: 'center' }}>

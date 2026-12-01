@@ -180,32 +180,50 @@ export function VendorDataProvider({ children }) {
           vehicleIds.has(b.assignedVehicle?.id)
         );
       })
-      .map((b) => ({
-        id: b.id,
-        bookingId: b.id,
-        bookingNumber: b.bookingNumber || b.id,
-        customerName: b.customerName || b.fullName || 'Valued Guest',
-        customerPhone: b.customerPhone || b.mobileNumber || b.phone || '',
-        bookingCategory: b.bookingCategory,
-        travelDate: b.journeyDate,
-        travelEndDate: b.returnDate,
-        pickupLocation: b.pickupLocation,
-        dropLocation: b.destination,
-        passengerCount: b.passengerCount,
-        vehicleId: b.vehicleId,
-        vehicleName: b.vehicleName,
-        driverId: b.driverId,
-        driverName: b.driverName || 'Assigned by MAK Dispatch',
-        bookingAmount: b.totalAmount,
-        adminCommission: Math.round(b.totalAmount * 0.15),
-        vendorPayable: Math.round(b.totalAmount * 0.85),
-        paidAmount: b.advancePaid || 0,
-        remainingAmount: b.balanceAmount || 0,
-        paymentStatus: b.bookingStatus === 'Completed' ? 'Settled' : 'Pending Settlement',
-        bookingStatus: b.bookingStatus,
-        tripStatus: b.tripStatus,
-        assignedAt: b.createdAt
-      }));
+      .map((b) => {
+        const total = Number(b.totalAmount || b.pricing || b.totalFare || 0);
+        const payoutPct = Number(b.vendorPayoutPercent || 85);
+        const vendorPayable = Number(b.vendorPayableAmount || Math.round(total * (payoutPct / 100)));
+        const adminCommission = Math.max(0, total - vendorPayable);
+        const dAssign = b.driverAssignmentStatus || '';
+        let displayStatus = b.bookingStatus || 'Pending';
+        if (dAssign === 'Awaiting Vendor Allocation') displayStatus = 'Pending Vendor Driver';
+        else if (dAssign === 'Pending Admin Confirmation') displayStatus = 'Awaiting Admin Confirm';
+
+        return {
+          id: b.id,
+          bookingId: b.id,
+          bookingNumber: b.bookingNumber || b.id,
+          customerName: b.customerName || b.fullName || 'Customer',
+          customerPhone: b.customerPhone || b.mobileNumber || b.phone || '',
+          bookingCategory: b.bookingCategory,
+          travelDate: b.journeyDate,
+          travelEndDate: b.returnDate,
+          pickupLocation: b.pickupLocation,
+          dropLocation: b.destination,
+          passengerCount: b.passengerCount || 1,
+          vehicleId: b.vehicleId,
+          vehicleName: b.vehicleName || 'Not Assigned',
+          driverId: b.driverId,
+          driverName:
+            b.driverName ||
+            (dAssign === 'Awaiting Vendor Allocation' ? 'Pending Driver Selection' : 'Pending Assignment'),
+          driverAssignmentStatus: dAssign,
+          vendorAppAssignmentStatus: b.vendorAppAssignmentStatus || '',
+          displayStatus,
+          bookingAmount: total,
+          vendorPayoutPercent: payoutPct,
+          commissionPercent: 100 - payoutPct,
+          adminCommission,
+          vendorPayable,
+          paidAmount: b.advancePaid || 0,
+          remainingAmount: b.balanceAmount || 0,
+          paymentStatus: b.bookingStatus === 'Completed' ? 'Settled' : 'Pending Settlement',
+          bookingStatus: b.bookingStatus,
+          tripStatus: b.tripStatus,
+          assignedAt: b.createdAt
+        };
+      });
 
     if (vendorBookings.length > 0) return vendorBookings;
     return isDemoApexVendor ? initialVendorBookings : [];

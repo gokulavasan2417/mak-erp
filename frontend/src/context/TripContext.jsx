@@ -2603,9 +2603,9 @@ export function TripProvider({ children }) {
       driverId: driverObj.id,
       driverName: dName,
       assignedDriver: driverObj,
-      driverAssignmentStatus: 'Accepted',
-      tripStatus: 'Confirmed',
-      vendorAppAssignmentStatus: 'Allocated by Vendor',
+      driverAssignmentStatus: 'Pending Admin Confirmation',
+      tripStatus: 'Awaiting Admin Confirmation',
+      vendorAppAssignmentStatus: 'Vendor Confirmed - Awaiting Admin',
       makTaxiAllocatedAt: new Date().toISOString(),
       assignmentTimeline: updatedTimeline,
       history: updatedTimeline
@@ -2635,9 +2635,9 @@ export function TripProvider({ children }) {
           driverName: dName,
           driverPhone: driverObj.phone,
           vehicleId: veh?.id,
-          driverAssignmentStatus: 'Accepted',
-          tripStatus: 'Confirmed',
-          vendorAppAssignmentStatus: 'Allocated by Vendor'
+          driverAssignmentStatus: 'Pending Admin Confirmation',
+          tripStatus: 'Awaiting Admin Confirmation',
+          vendorAppAssignmentStatus: 'Vendor Confirmed - Awaiting Admin'
         });
       }
     } catch (err) {

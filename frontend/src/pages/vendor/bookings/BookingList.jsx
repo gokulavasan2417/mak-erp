@@ -245,12 +245,12 @@ export function BookingList() {
                       {b.bookingCategory}
                     </span>
                     <span style={{ fontSize: '0.8rem', fontWeight: 800, color: '#0f172a' }}>
-                      #{b.id}
+                      #{b.bookingNumber || b.id}
                     </span>
                   </div>
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                    <StatusBadge status={b.bookingStatus} />
+                    <StatusBadge status={b.displayStatus || b.bookingStatus} />
                   </div>
                 </div>
 
@@ -300,16 +300,16 @@ export function BookingList() {
 
                   {/* Assigned Fleet & Driver */}
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
-                    <div style={{ padding: '0.5rem 0.6rem', borderRadius: '8px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', fontSize: '0.75rem' }}>
+                    <div style={{ minWidth: 0, padding: '0.5rem 0.6rem', borderRadius: '8px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', fontSize: '0.75rem' }}>
                       <span style={{ fontSize: '0.65rem', color: '#64748b', display: 'block', fontWeight: 700 }}>FLEET UNIT</span>
-                      <strong style={{ color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block' }}>
+                      <strong style={{ color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block' }} title={b.vehicleName}>
                         {b.vehicleName}
                       </strong>
                     </div>
 
-                    <div style={{ padding: '0.5rem 0.6rem', borderRadius: '8px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', fontSize: '0.75rem' }}>
+                    <div style={{ minWidth: 0, padding: '0.5rem 0.6rem', borderRadius: '8px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', fontSize: '0.75rem' }}>
                       <span style={{ fontSize: '0.65rem', color: '#64748b', display: 'block', fontWeight: 700 }}>DRIVER</span>
-                      <strong style={{ color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block' }}>
+                      <strong style={{ color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block' }} title={b.driverName}>
                         {b.driverName}
                       </strong>
                     </div>
@@ -324,8 +324,8 @@ export function BookingList() {
                       <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#0f172a' }}>
                         ₹{b.vendorPayable?.toLocaleString('en-IN')}
                       </div>
-                      <span style={{ fontSize: '0.7rem', color: b.remainingAmount > 0 ? '#d97706' : '#16a34a', fontWeight: 600 }}>
-                        {b.remainingAmount > 0 ? `Dues: ₹${b.remainingAmount.toLocaleString('en-IN')}` : 'Fully Settled ✓'}
+                      <span style={{ fontSize: '0.7rem', color: b.paymentStatus === 'Settled' ? '#16a34a' : '#d97706', fontWeight: 600 }}>
+                        {b.paymentStatus === 'Settled' ? 'Settled ✓' : 'Pending Settlement'}
                       </span>
                     </div>
 
