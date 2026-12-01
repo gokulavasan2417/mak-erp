@@ -1278,7 +1278,7 @@ export function BookingList() {
 
                         <button
                           type="button"
-                          onClick={() => setFullModalBooking(b)}
+                          onClick={() => navigate(`/admin/bookings/${b.id || b.bookingNumber}`)}
                           style={{
                             background: 'none',
                             border: 'none',

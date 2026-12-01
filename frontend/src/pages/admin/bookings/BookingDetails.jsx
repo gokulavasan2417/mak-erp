@@ -986,11 +986,24 @@ export function BookingDetails() {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '1rem', borderRadius: '12px', border: '1.5px solid #2C3480', backgroundColor: '#EEF0FD' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-                      <img
-                        src={activeDriver.photo || 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=400&q=80'}
-                        alt="Driver"
-                        style={{ width: '56px', height: '56px', borderRadius: '50%', objectFit: 'cover', border: '2px solid #2C3480' }}
-                      />
+                      <div
+                        style={{
+                          width: '56px',
+                          height: '56px',
+                          borderRadius: '50%',
+                          backgroundColor: '#2C3480',
+                          color: '#ffffff',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          fontSize: '1.35rem',
+                          fontWeight: 800,
+                          flexShrink: 0,
+                          border: '2px solid #1e255e'
+                        }}
+                      >
+                        {(activeDriver.name || activeDriver.fullName || 'D').trim().charAt(0).toUpperCase()}
+                      </div>
                       <div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                           <span style={{ fontWeight: 800, fontSize: '1rem', color: '#090d16' }}>
@@ -1232,22 +1245,30 @@ export function BookingDetails() {
               />
               <CardBody style={{ padding: '1.25rem' }}>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '0.75rem', marginBottom: '1.25rem' }}>
-                  <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '0.75rem' }}>
+                  <div style={{ minWidth: 0, background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '0.75rem' }}>
                     <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase' }}>Trip Status</div>
-                    <div style={{ marginTop: '0.25rem' }}>
+                    <div style={{ marginTop: '0.35rem' }}>
                       <Badge
                         variant={
                           booking.tripStatus === 'Completed'
                             ? 'success'
                             : booking.tripStatus === 'In Progress'
                             ? 'info'
-                            : booking.tripStatus === 'Arrived at Pickup'
+                            : booking.tripStatus === 'Arrived at Pickup' || booking.tripStatus === 'Awaiting Admin Confirmation'
                             ? 'warning'
                             : booking.driverAssignmentStatus === 'Accepted'
                             ? 'success'
                             : 'neutral'
                         }
                         size="md"
+                        style={{
+                          whiteSpace: 'normal',
+                          textAlign: 'center',
+                          lineHeight: 1.25,
+                          height: 'auto',
+                          padding: '0.25rem 0.5rem',
+                          maxWidth: '100%'
+                        }}
                       >
                         {booking.tripStatus || (booking.driverAssignmentStatus === 'Accepted' ? 'Driver Accepted' : 'Assigned')}
                       </Badge>
