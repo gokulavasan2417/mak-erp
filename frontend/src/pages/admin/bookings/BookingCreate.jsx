@@ -9,6 +9,7 @@ import { useAdminData } from '../../../context/AdminDataContext';
 import { useToast } from '../../../context/ToastContext';
 import { bookingCategories, paymentStatuses } from '../../../data';
 import { getDriverLeaveConflict, formatDateDMY, normalizeDate } from '../../../utils/dateUtils';
+import { calculateRoadDistanceKm } from '../../../utils/distanceCalculator';
 
 export function BookingCreate() {
   const navigate = useNavigate();
@@ -46,6 +47,10 @@ export function BookingCreate() {
 
   const [pickupLocation, setPickupLocation] = useState('');
   const [destination, setDestination] = useState('');
+  const [oneWayDistanceKm, setOneWayDistanceKm] = useState(0);
+  const [distanceKm, setDistanceKm] = useState(0);
+  const [isCalculatingDistance, setIsCalculatingDistance] = useState(false);
+  const [distanceNote, setDistanceNote] = useState('');
   const [journeyDate, setJourneyDate] = useState(() => getTodayStr());
   const [journeyTime, setJourneyTime] = useState('06:00 AM');
   const [returnDate, setReturnDate] = useState(() => getTomorrowStr());
@@ -108,6 +113,44 @@ export function BookingCreate() {
   // Derived Total Amount
   const totalAmount = Math.max(0, Number(bookingAmount || 0) + Number(additionalCharges || 0));
 
+  const handleCalculateDistance = async (silent = false) => {
+    const pLoc = String(pickupLocation || '').trim();
+    const dLoc = String(destination || '').trim();
+    if (pLoc.length < 3 || dLoc.length < 3) {
+      if (!silent) toast.error('Enter both Pickup Location and Destination to calculate distance.');
+      return;
+    }
+    setIsCalculatingDistance(true);
+    setDistanceNote('Calculating road distance...');
+    try {
+      const isRound = bookingCategory === 'Round Trip';
+      const { oneWayKm, totalKm } = await calculateRoadDistanceKm(pLoc, dLoc, isRound);
+      setOneWayDistanceKm(oneWayKm);
+      setDistanceKm(totalKm);
+      setDistanceNote(
+        isRound
+          ? `${oneWayKm.toLocaleString('en-IN')} km one-way × 2 = ${totalKm.toLocaleString('en-IN')} km (Round Trip)`
+          : `${totalKm.toLocaleString('en-IN')} km`
+      );
+    } catch (err) {
+      setDistanceNote('Could not auto-calculate — enter Total KM manually.');
+      if (!silent) toast.error(err.message || 'Could not calculate distance');
+    } finally {
+      setIsCalculatingDistance(false);
+    }
+  };
+
+  // Debounced auto-calculation when Pickup & Destination change
+  useEffect(() => {
+    const pLoc = String(pickupLocation || '').trim();
+    const dLoc = String(destination || '').trim();
+    if (pLoc.length < 3 || dLoc.length < 3) return;
+    const timer = setTimeout(() => {
+      handleCalculateDistance(true);
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [pickupLocation, destination, bookingCategory]);
+
   // Resolved selected vehicle and vendor status
   const selectedVehicle = vehicles.find(
     (v) => v.id === selectedVehicleId || v._id === selectedVehicleId || v.regNo === selectedVehicleId || v.numberPlate === selectedVehicleId
@@ -116,6 +159,20 @@ export function BookingCreate() {
     selectedVehicle &&
     (selectedVehicle.vendorId || selectedVehicle.ownership === 'Vendor Attached' || selectedVehicle.ownership === 'Vendor Owned')
   );
+  const selectedVehicleRatePerKm = Number(selectedVehicle?.ratePerKm || selectedVehicle?.pricePerKm || 0);
+
+  // Recalculate Base Booking Amount & Vendor Payable whenever distanceKm or vehicle rate changes
+  useEffect(() => {
+    if (bookingCategory === 'Tour Package') return;
+    const km = Number(distanceKm || 0);
+    if (km > 0 && selectedVehicleRatePerKm > 0) {
+      const computedFare = Math.round(km * selectedVehicleRatePerKm);
+      setBookingAmount(computedFare);
+      if (isVendorVehicle) {
+        setVendorPayableAmount(Math.round(computedFare * (Number(vendorPayoutPercent || 85) / 100)));
+      }
+    }
+  }, [distanceKm, selectedVehicleRatePerKm, bookingCategory, isVendorVehicle, vendorPayoutPercent]);
 
   const handleVehicleChange = (vId) => {
     setSelectedVehicleId(vId);
@@ -354,6 +411,8 @@ export function BookingCreate() {
       bookingCategory,
       pickupLocation,
       destination,
+      distanceKm: Number(distanceKm || 0),
+      vehicleRatePerKm: selectedVehicleRatePerKm,
       journeyDate,
       journeyTime,
       returnDate: bookingCategory === 'Round Trip' ? returnDate : null,
@@ -803,6 +862,55 @@ export function BookingCreate() {
                   </span>
                 </div>
               )}
+
+              {/* Auto-Calculated Total Distance (KM) */}
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.375rem' }}>
+                  <label style={{ fontSize: '0.8125rem', fontWeight: 700, color: '#0f172a' }}>
+                    Total Route Distance (KM)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => handleCalculateDistance(false)}
+                    disabled={isCalculatingDistance}
+                    style={{
+                      background: '#EEF0FD',
+                      color: '#2C3480',
+                      border: '1px solid #C7CEFA',
+                      borderRadius: '6px',
+                      padding: '0.15rem 0.5rem',
+                      fontSize: '0.7rem',
+                      fontWeight: 700,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {isCalculatingDistance ? 'Calculating...' : 'Calculate KM'}
+                  </button>
+                </div>
+                <input
+                  type="number"
+                  min="0"
+                  value={distanceKm}
+                  onChange={(e) => setDistanceKm(Number(e.target.value))}
+                  placeholder="Auto-calculated from route"
+                  style={{
+                    width: '100%',
+                    padding: '0.625rem 0.75rem',
+                    fontSize: '0.8125rem',
+                    fontWeight: 700,
+                    borderRadius: '8px',
+                    border: '1.5px solid #93C5FD',
+                    backgroundColor: '#EFF6FF',
+                    color: '#1E3A8A',
+                    boxSizing: 'border-box'
+                  }}
+                />
+                {distanceNote && (
+                  <span style={{ fontSize: '0.6875rem', color: '#2563EB', marginTop: '0.25rem', display: 'block', fontWeight: 600 }}>
+                    {distanceNote}
+                  </span>
+                )}
+              </div>
             </div>
           </CardBody>
         </Card>
@@ -1046,6 +1154,19 @@ export function BookingCreate() {
                     Auto-calculated for {selectedTourPackage.name} (₹{packagePerPersonRate.toLocaleString('en-IN')} / individual person)
                   </span>
                 )}
+                {bookingCategory !== 'Tour Package' && Number(distanceKm) > 0 && selectedVehicleRatePerKm > 0 && (
+                  <span style={{ fontSize: '0.72rem', color: '#15803D', marginTop: '0.25rem', display: 'block', fontWeight: 700 }}>
+                    Auto-calculated: {Number(distanceKm).toLocaleString('en-IN')} km × ₹{selectedVehicleRatePerKm}/km = ₹{Math.round(Number(distanceKm) * selectedVehicleRatePerKm).toLocaleString('en-IN')}
+                  </span>
+                )}
+                <div style={{ marginTop: '0.5rem', padding: '0.6rem 0.75rem', borderRadius: '8px', backgroundColor: '#EEF0FD', border: '1px solid #C7CEFA', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#2C3480' }}>
+                    Total Amount to be Paid:
+                  </span>
+                  <span style={{ fontSize: '1.05rem', fontWeight: 900, color: '#2C3480' }}>
+                    ₹{totalAmount.toLocaleString('en-IN')}
+                  </span>
+                </div>
               </div>
 
               {/* Additional Charges (Toll/Batta - hidden when vendor car is selected) */}
