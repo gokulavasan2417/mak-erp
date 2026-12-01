@@ -32,17 +32,21 @@ export function DriverLogin() {
   const [rememberMe, setRememberMe] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
 
-  const handleLoginSubmit = (e) => {
+  const handleLoginSubmit = async (e) => {
     e.preventDefault();
+    setErrorMessage('');
     if (!identifier.trim() || !password.trim()) {
-      setErrorMessage('Please enter your phone number and password');
+      setErrorMessage('Please enter your email/phone and password');
       return;
     }
 
-    // Authenticate as driver in AuthContext
-    login({ email: 'driver@maktours.com', password: 'Driver@123', role: 'driver' });
-    setCurrentAppId('APP-2026-001');
-    navigate('/driver/dashboard');
+    try {
+      const logged = await login({ email: identifier.trim(), password, role: 'driver' });
+      setCurrentAppId(logged?.driverBadgeId || logged?.driverId || 'APP-2026-001');
+      navigate(logged?.redirectUrl || '/driver/dashboard');
+    } catch (err) {
+      setErrorMessage(err.message || 'Invalid driver credentials.');
+    }
   };
 
   const handleQuickDemo = (scenario) => {

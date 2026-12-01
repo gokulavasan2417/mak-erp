@@ -20,7 +20,7 @@ export function VendorLogin() {
   const [fieldErrors, setFieldErrors] = useState({});
   const [forgotMessage, setForgotMessage] = useState(false);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     const errors = {};
@@ -45,11 +45,14 @@ export function VendorLogin() {
     setFieldErrors({});
     setIsLoading(true);
 
-    setTimeout(() => {
-      setIsLoading(false);
-      login({ email, password, role: 'vendor' });
+    try {
+      await login({ email: email.trim(), password, role: 'vendor' });
       navigate('/vendor/dashboard');
-    }, 700);
+    } catch (err) {
+      setError(err.message || 'Invalid email or password.');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const fillDemo = () => {

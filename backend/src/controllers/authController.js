@@ -9,6 +9,43 @@ import { Employee } from '../models/Employee.js';
 import { processUploadedFile, processBase64Avatar, avatarUpload } from '../middleware/uploadMiddleware.js';
 import { signToken } from '../utils/jwtUtils.js';
 import multer from 'multer';
+import crypto from 'crypto';
+
+function hashPassword(plainPassword) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(String(plainPassword), salt, 64).toString('hex');
+  return `scrypt$${salt}$${derived}`;
+}
+
+function verifyPassword(plainPassword, storedPassword) {
+  if (!plainPassword || !storedPassword) return false;
+  const stored = String(storedPassword);
+  if (stored.startsWith('scrypt$')) {
+    const parts = stored.split('$');
+    if (parts.length !== 3) return false;
+    const [, salt, originalHex] = parts;
+    const derivedBuf = crypto.scryptSync(String(plainPassword), salt, 64);
+    const originalBuf = Buffer.from(originalHex, 'hex');
+    if (derivedBuf.length !== originalBuf.length) return false;
+    return crypto.timingSafeEqual(derivedBuf, originalBuf);
+  }
+  return String(plainPassword) === stored;
+}
+
+const DEMO_EMAILS = new Set([
+  'superadmin@maktours.com',
+  'admin@maktours.com',
+  'ops@maktours.com',
+  'fleet@maktours.com',
+  'finance@maktours.com',
+  'accountant@maktours.com',
+  'staff@maktours.com',
+  'driver@maktours.com',
+  'arun.driver@maktours.com',
+  'karthik.driver@maktours.com',
+  'vendor@apexfleet.in',
+  'vendor@maktours.com'
+]);
 
 export const uploadAvatarMiddleware = (req, res, next) => {
   const upload = avatarUpload.single('avatar');
@@ -36,6 +73,21 @@ export const authController = {
 
       // 1. Check User collection first
       let user = await User.findOne({ email: cleanEmail }).lean();
+      let passwordAlreadyVerified = false;
+
+      if (user) {
+        // Verify password for registered accounts (allow legacy MakSecure@2026 demo placeholder only for known demo emails)
+        const isDemoPlaceholder = DEMO_EMAILS.has(cleanEmail) && user.password === 'MakSecure@2026';
+        if (!isDemoPlaceholder) {
+          if (!password || !verifyPassword(password, user.password)) {
+            return res.status(401).json({
+              status: 'error',
+              message: 'Invalid email or password. Please check your credentials.'
+            });
+          }
+          passwordAlreadyVerified = true;
+        }
+      }
 
       // If user found in User collection and is Staff / Employee
       if (user && (user.role === 'staff' || user.role === 'employee' || user.portal === 'staff')) {
@@ -194,6 +246,13 @@ export const authController = {
           $or: [{ email: cleanEmail }, { phone: cleanEmail }, { driverBadgeId: cleanEmail }]
         }).lean();
         if (driver) {
+          if (!password || !verifyPassword(password, driver.password)) {
+            return res.status(401).json({
+              status: 'error',
+              message: 'Invalid email or password. Please check your credentials.'
+            });
+          }
+          passwordAlreadyVerified = true;
           user = {
             id: driver.driverBadgeId || driver.id || driver._id.toString(),
             name: driver.fullName || driver.name,
@@ -214,6 +273,13 @@ export const authController = {
           $or: [{ email: cleanEmail }, { phone: cleanEmail }, { vendorId: cleanEmail }]
         }).lean();
         if (vendor) {
+          if (!password || !verifyPassword(password, vendor.password)) {
+            return res.status(401).json({
+              status: 'error',
+              message: 'Invalid email or password. Please check your credentials.'
+            });
+          }
+          passwordAlreadyVerified = true;
           user = {
             id: vendor.vendorId || vendor.id || vendor._id.toString(),
             name: vendor.companyName || vendor.name,
@@ -234,6 +300,13 @@ export const authController = {
           $or: [{ email: cleanEmail }, { phone: cleanEmail }, { employeeCode: cleanEmail }]
         }).lean();
         if (employee) {
+          if (employee.password && (!password || !verifyPassword(password, employee.password))) {
+            return res.status(401).json({
+              status: 'error',
+              message: 'Invalid email or password. Please check your credentials.'
+            });
+          }
+          passwordAlreadyVerified = true;
           user = {
             id: employee.employeeCode || employee.id || employee._id.toString(),
             name: employee.fullName || employee.name,
@@ -261,8 +334,14 @@ export const authController = {
         }
       }
 
-      // 5. If still not found and role is provided, return default matching dev user
+      // 5. If still not found, ONLY allow demo fallback for known demo emails (never arbitrary emails)
       if (!user) {
+        if (!DEMO_EMAILS.has(cleanEmail)) {
+          return res.status(401).json({
+            status: 'error',
+            message: `No account found for "${email}". Please sign up first.`
+          });
+        }
         if (role === 'admin' || role === 'super_admin' || cleanEmail.includes('admin')) {
           user = {
             id: 'USR-ADM-01',
@@ -519,12 +598,21 @@ export const authController = {
         generatedVendorId = `VND-${nextSeq}`;
       }
 
+      if (!password || String(password).length < 6) {
+        return res.status(400).json({
+          status: 'error',
+          message: 'Password must be at least 6 characters.'
+        });
+      }
+
+      const hashedPassword = hashPassword(password);
+
       // 2. Create User account
       const newUser = await User.create({
         fullName: resolvedName,
         name: resolvedName,
         email: cleanEmail,
-        password: password || 'Mak@123',
+        password: hashedPassword,
         role: isStaffRole ? 'staff' : role,
         portal: assignedPortal,
         mobileNumber: resolvedPhone,
@@ -546,7 +634,7 @@ export const authController = {
           name: resolvedName,
           email: cleanEmail,
           phone: resolvedPhone || '+91 98401 00000',
-          password: password || 'Staff@123',
+          password: hashedPassword,
           role: 'Operations Staff',
           designation: 'Operations Associate',
           department: 'Operations & Dispatch',
@@ -590,6 +678,7 @@ export const authController = {
           name: resolvedName,
           email: cleanEmail,
           phone: resolvedPhone || '+91 98401 00000',
+          password: hashedPassword,
           role: 'vendor',
           city: 'Chennai',
           state: 'Tamil Nadu',

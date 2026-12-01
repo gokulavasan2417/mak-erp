@@ -163,34 +163,86 @@ export function AuthProvider({ children }) {
     const cleanEmail = (email || '').trim().toLowerCase();
     const cleanPassword = (password || '').trim();
 
-    // 1. Look up in DEMO_USERS single source of truth
-    let matchedUser = findDemoUser(cleanEmail);
-
-    // If role provided but email not matched, try finding user by role
-    if (!matchedUser && role) {
-      const normRole = role.toLowerCase().replace('-', '_');
-      matchedUser = DEMO_USERS.find((u) => u.role.toLowerCase() === normRole || u.portal === role);
-    }
-
-    if (!matchedUser) {
-      const msg = `User with email "${email}" not found. Please use one of the standard demo accounts.`;
+    if (!cleanEmail || !cleanPassword) {
+      const msg = 'Please enter both email/ID and password.';
       toast.error(msg);
       throw new Error(msg);
     }
 
-    // Verify Password if one was entered
-    if (cleanPassword && !verifyUserPassword(matchedUser, cleanPassword)) {
-      const msg = 'Invalid credentials. Please verify your password.';
+    // 1. Authenticate against Backend API first (source of truth for all registered accounts across all portals)
+    let sessionToken = null;
+    let authenticatedUser = null;
+
+    try {
+      const res = await authService.login({ email: cleanEmail, password: cleanPassword, role });
+      if (res?.token) {
+        sessionToken = res.token;
+      }
+      if (res?.user) {
+        const exactDemo = findDemoUser(cleanEmail);
+        const resolvedRole = res.user.role || role || 'company_admin';
+        const resolvedPortal =
+          res.user.portal ||
+          (resolvedRole === 'vendor'
+            ? 'vendor'
+            : resolvedRole === 'driver'
+            ? 'driver'
+            : ['staff', 'employee'].includes(resolvedRole)
+            ? 'staff'
+            : ['accountant', 'finance_admin'].includes(resolvedRole)
+            ? 'accountant'
+            : resolvedRole === 'super_admin'
+            ? 'super-admin'
+            : 'admin');
+
+        authenticatedUser = {
+          ...(exactDemo || {}),
+          ...res.user,
+          role: resolvedRole,
+          portal: resolvedPortal,
+          ...(res.user.vendorId ? { vendorId: res.user.vendorId } : {}),
+          ...(res.user.driverBadgeId || res.user.driverId ? { driverId: res.user.driverBadgeId || res.user.driverId } : {})
+        };
+      }
+    } catch (err) {
+      const status = err?.response?.status || err?.status;
+      const errMsg = err?.response?.data?.message || err?.message || '';
+      const isAuthRejection =
+        status === 400 ||
+        status === 401 ||
+        status === 403 ||
+        status === 404 ||
+        /invalid|not found|suspended|pending|rejected|password|credentials/i.test(errMsg);
+
+      if (isAuthRejection) {
+        const msg = errMsg || 'Invalid credentials. Please verify your email and password.';
+        toast.error(msg);
+        throw new Error(msg);
+      }
+
+      // Offline / network fallback ONLY for exact demo accounts
+      const exactDemo = findDemoUser(cleanEmail);
+      if (exactDemo && verifyUserPassword(exactDemo, cleanPassword)) {
+        authenticatedUser = { ...exactDemo };
+      } else {
+        const msg = errMsg || 'Unable to verify credentials with server. Please try again.';
+        toast.error(msg);
+        throw new Error(msg);
+      }
+    }
+
+    if (!authenticatedUser) {
+      const msg = 'Invalid credentials. Please verify your email and password.';
       toast.error(msg);
       throw new Error(msg);
     }
 
     // Driver approval status enforcement
-    if (matchedUser.role === 'driver') {
-      const appStatus = matchedUser.approvalStatus || 'Approved';
+    if (authenticatedUser.role === 'driver') {
+      const appStatus = authenticatedUser.approvalStatus || 'Approved';
       if (['Pending Verification', 'Under Review'].includes(appStatus)) {
         toast.info('Your driver account application is currently under verification.');
-        matchedUser = { ...matchedUser, redirectUrl: '/driver/application-status' };
+        authenticatedUser = { ...authenticatedUser, redirectUrl: '/driver/application-status' };
       } else if (['Rejected', 'Suspended'].includes(appStatus)) {
         const msg = `Account Access Restricted: Your driver account is ${appStatus}. Contact MAK Dispatch for assistance.`;
         toast.error(msg);
@@ -198,53 +250,27 @@ export function AuthProvider({ children }) {
       }
     }
 
-    // Authenticate with backend API to obtain signed JWT session token
-    let sessionToken = null;
-    try {
-      const res = await authService.login({ email: cleanEmail, password: cleanPassword, role: matchedUser.role });
-      if (res?.token) {
-        sessionToken = res.token;
-      }
-      if (res?.user) {
-        const resolvedRole = (res.user.role && res.user.role !== 'customer') ? res.user.role : matchedUser.role;
-        const resolvedPortal = (res.user.portal && res.user.portal !== 'customer') ? res.user.portal : matchedUser.portal;
-        const resolvedVendorId = res.user.vendorId || matchedUser.vendorId || (matchedUser.role === 'vendor' ? 'VND-001' : undefined);
-        const resolvedDriverId = res.user.driverBadgeId || res.user.driverId || matchedUser.driverId || (matchedUser.role === 'driver' ? 'DRV-001' : undefined);
-
-        matchedUser = {
-          ...matchedUser,
-          ...res.user,
-          role: resolvedRole,
-          portal: resolvedPortal,
-          ...(resolvedVendorId ? { vendorId: resolvedVendorId } : {}),
-          ...(resolvedDriverId ? { driverId: resolvedDriverId } : {})
-        };
-      }
-    } catch (err) {
-      console.warn('Backend login attempt:', err?.message);
-    }
-
-    setCurrentUser(matchedUser);
-    setActivePortal(matchedUser.portal);
+    setCurrentUser(authenticatedUser);
+    setActivePortal(authenticatedUser.portal);
 
     try {
       if (sessionToken) {
         localStorage.setItem('mak_erp_auth_token', sessionToken);
       }
-      localStorage.setItem('mak_erp_auth_user', JSON.stringify(matchedUser));
-      localStorage.setItem('mak_erp_active_portal', matchedUser.portal);
-      if (matchedUser.driverId) {
-        localStorage.setItem('mak_current_driver_id', matchedUser.driverId);
+      localStorage.setItem('mak_erp_auth_user', JSON.stringify(authenticatedUser));
+      localStorage.setItem('mak_erp_active_portal', authenticatedUser.portal);
+      if (authenticatedUser.driverId) {
+        localStorage.setItem('mak_current_driver_id', authenticatedUser.driverId);
       }
-      if (matchedUser.vendorId) {
-        localStorage.setItem('mak_current_vendor_id', matchedUser.vendorId);
+      if (authenticatedUser.vendorId) {
+        localStorage.setItem('mak_current_vendor_id', authenticatedUser.vendorId);
       }
     } catch (e) {
       console.warn('LocalStorage error saving auth session:', e);
     }
 
-    toast.success(`Welcome back, ${matchedUser.name}!`);
-    return matchedUser;
+    toast.success(`Welcome back, ${authenticatedUser.name}!`);
+    return authenticatedUser;
   };
 
   const register = async (userData) => {
@@ -254,26 +280,19 @@ export function AuthProvider({ children }) {
     let backendUser = null;
     let token = null;
 
-    // Call backend API to persist to MongoDB Atlas User & Employee collections
-    try {
-      const res = await authService.register({
-        name: userData.name,
-        companyName: userData.companyName,
-        email: userData.email,
-        phone: userData.phone,
-        password: userData.password,
-        role: role
-      });
+    // Call backend API to persist to MongoDB Atlas User & linked portal collections
+    const res = await authService.register({
+      name: userData.name,
+      companyName: userData.companyName,
+      email: userData.email,
+      phone: userData.phone,
+      password: userData.password,
+      role: role
+    });
 
-      if (res?.user) {
-        backendUser = res.user;
-        token = res.token;
-      }
-    } catch (apiErr) {
-      console.warn('Backend register error, creating local fallback session:', apiErr.message);
-      if (apiErr.message?.includes('already exists') || apiErr.message?.includes('already registered')) {
-        throw apiErr;
-      }
+    if (res?.user) {
+      backendUser = res.user;
+      token = res.token;
     }
 
     const newUser = {

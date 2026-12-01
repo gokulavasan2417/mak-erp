@@ -20,7 +20,7 @@ export function SuperAdminLogin() {
   const [fieldErrors, setFieldErrors] = useState({});
   const [forgotMessage, setForgotMessage] = useState(false);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     const errors = {};
@@ -45,12 +45,14 @@ export function SuperAdminLogin() {
     setFieldErrors({});
     setIsLoading(true);
 
-    // Simulated login
-    setTimeout(() => {
-      setIsLoading(false);
-      login({ email, password, role: 'super-admin' });
+    try {
+      await login({ email: email.trim(), password, role: 'super-admin' });
       navigate('/super-admin/dashboard');
-    }, 700);
+    } catch (err) {
+      setError(err.message || 'Invalid super admin credentials.');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const fillDemo = () => {

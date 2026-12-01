@@ -152,14 +152,16 @@ export const LoginPage = ({ initialRole = null, initialMode = 'signin' }) => {
     setSignInSuccess('');
   };
 
-  // Handle Switch To Sign In - strictly preserve the currently selected role
-  const handleSwitchToSignIn = () => {
+  // Handle Switch To Sign In - preserve newly registered credentials when requested
+  const handleSwitchToSignIn = (preserveCredentials = false) => {
     setIsSignUp(false);
     setSignInPortal(signUpRole);
-    const config = portalsConfig.find(p => p.id === signUpRole);
-    if (config) {
-      setSignInEmail(config.defaultEmail);
-      setSignInPassword(config.defaultPass);
+    if (!preserveCredentials) {
+      const config = portalsConfig.find(p => p.id === signUpRole);
+      if (config) {
+        setSignInEmail(config.defaultEmail);
+        setSignInPassword(config.defaultPass);
+      }
     }
     setSignUpError('');
     setSignUpSuccess('');
@@ -253,8 +255,8 @@ export const LoginPage = ({ initialRole = null, initialMode = 'signin' }) => {
       setSignUpConfirmPassword('');
 
       setTimeout(() => {
-        handleSwitchToSignIn();
-        setSignInSuccess('Account created! Please sign in with your credentials.');
+        handleSwitchToSignIn(true);
+        setSignInSuccess('Account created! Please sign in with your registered credentials.');
       }, 900);
     } catch (err) {
       setSignUpError(err.message || 'Registration failed. Please check details.');
