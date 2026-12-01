@@ -74,7 +74,7 @@ export function AdminDataProvider({ children }) {
   const {
     bookings,
     vehicles,
-    drivers,
+    drivers: allDrivers,
     expenses,
     payments,
     invoices,
@@ -1600,6 +1600,22 @@ export function AdminDataProvider({ children }) {
       toast.error('Failed to reset demo data: ' + e.message);
     }
   };
+
+  // Admin driver roster strictly excludes vendor-created / vendor-attached drivers
+  const drivers = React.useMemo(() => {
+    return (allDrivers || []).filter((d) => {
+      if (!d) return false;
+      const isVendorDriver = Boolean(
+        d.vendorId ||
+        d.vendorObjectId ||
+        d.vendorDriverMongoId ||
+        d.ownership === 'Vendor Attached' ||
+        d.ownership === 'Vendor Owned' ||
+        (typeof d.ownership === 'string' && d.ownership.toLowerCase().includes('vendor'))
+      );
+      return !isVendorDriver;
+    });
+  }, [allDrivers]);
 
   return (
     <AdminDataContext.Provider
