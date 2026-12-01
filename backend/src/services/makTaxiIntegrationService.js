@@ -321,9 +321,74 @@ export async function dispatchOutstationTripToVendor(booking, vendor, options = 
 
   const signature = generateHmacSignature(payload);
 
-  // If webhookUrl is not yet set in environment, save payload and return informative pending response
+  const sendDirectVendorPushAlert = async () => {
+    try {
+      const db = mongoose.connection?.db;
+      if (!db) return;
+      const vKeys = [vendor.vendorId, vendor.id, vendor.externalVendorId].filter(Boolean);
+      const cleanPhone = String(vendor.phone || '').replace(/\D/g, '').slice(-10);
+      const orQ = [];
+      if (vKeys.length > 0) orQ.push({ vendorId: { $in: vKeys } }, { id: { $in: vKeys } });
+      if (cleanPhone.length === 10) orQ.push({ mobile: new RegExp(cleanPhone + '$') }, { phone: new RegExp(cleanPhone + '$') });
+      if (vendor.email) orQ.push({ email: String(vendor.email).toLowerCase().trim() });
+      if (orQ.length === 0) return;
+
+      const vDoc = await db.collection('vendors').findOne({ $or: orQ });
+      if (!vDoc) return;
+
+      const title = 'New Outstation Trip Assigned! 🚗';
+      const body = `Trip #${bookingId} (₹${totalAmt.toLocaleString('en-IN')}) — ${payload.tripDetails.pickupLocation} → ${payload.tripDetails.destination}. Tap to assign driver.`;
+      const notifData = {
+        bookingId,
+        type: 'TRIP_ASSIGNED',
+        requiresBuzzer: 'true',
+        agreedAmount: String(totalAmt),
+        pickup: payload.tripDetails.pickupLocation,
+        destination: payload.tripDetails.destination,
+        customerName: payload.tripDetails.customerName,
+        customerPhone: payload.tripDetails.customerPhone
+      };
+
+      await db.collection('vendornotifications').insertOne({
+        vendorId: vDoc._id,
+        title,
+        body,
+        type: 'TRIP_ASSIGNED',
+        data: notifData,
+        isRead: false,
+        createdAt: new Date(),
+        updatedAt: new Date()
+      });
+
+      const tokens = [...new Set([vDoc.pushToken, vDoc.fcmToken].filter((t) => typeof t === 'string' && /^(ExponentPushToken|ExpoPushToken)\[/.test(t)))];
+      if (tokens.length > 0) {
+        await fetch('https://exp.host/--/api/v2/push/send', {
+          method: 'POST',
+          headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+          body: JSON.stringify(
+            tokens.map((to) => ({
+              to,
+              title,
+              body,
+              data: notifData,
+              sound: 'buzzer.mp3',
+              channelId: 'redtaxi_vendor_trip_alerts',
+              priority: 'high',
+              ttl: 300,
+              _displayInForeground: true
+            }))
+          )
+        });
+      }
+    } catch (pushErr) {
+      console.warn('[MAK TAXI Integration] Direct vendor push fallback warning:', pushErr.message);
+    }
+  };
+
+  // If webhookUrl is not yet set in environment, save payload and send direct Expo push
   if (!webhookUrl) {
     console.log(`[MAK TAXI Integration] Notice: MAK_TAXI_WEBHOOK_URL is not set. Payload prepared for Booking #${bookingId}:`, payload);
+    await sendDirectVendorPushAlert();
 
     await Booking.updateOne(
       { _id: booking._id || booking.id },
@@ -403,6 +468,10 @@ export async function dispatchOutstationTripToVendor(booking, vendor, options = 
       }
     );
 
+    if (!isDelivered) {
+      await sendDirectVendorPushAlert();
+    }
+
     return {
       success: isDelivered,
       dispatched: true,
@@ -416,6 +485,7 @@ export async function dispatchOutstationTripToVendor(booking, vendor, options = 
     };
   } catch (fetchErr) {
     console.error('[MAK TAXI Integration] Webhook dispatch error:', fetchErr.message);
+    await sendDirectVendorPushAlert();
 
     await Booking.updateOne(
       { _id: booking._id || booking.id },
