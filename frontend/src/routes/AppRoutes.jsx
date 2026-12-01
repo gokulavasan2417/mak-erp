@@ -379,9 +379,12 @@ export function AppRoutes() {
             <Route path="pricing/vehicles" element={<VendorVehiclePricing />} />
             <Route path="pricing/trips" element={<Navigate to="/vendor/pricing/vehicles" replace />} />
 
-            {/* Driver Management Disabled for Vendors (Admin Manages Drivers) */}
-            <Route path="drivers" element={<Navigate to="/vendor/vehicles" replace />} />
-            <Route path="drivers/*" element={<Navigate to="/vendor/vehicles" replace />} />
+            {/* Driver Management */}
+            <Route path="drivers" element={<VendorDriverList />} />
+            <Route path="drivers/new" element={<VendorAddDriver />} />
+            <Route path="drivers/availability" element={<VendorDriverAvailability />} />
+            <Route path="drivers/:id" element={<VendorDriverDetails />} />
+            <Route path="drivers/:id/edit" element={<VendorEditDriver />} />
 
             {/* Booking Requests & Bookings (No Vendor Trip Management) */}
             <Route path="booking-requests" element={<VendorBookingRequests />} />

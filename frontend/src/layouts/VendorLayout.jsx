@@ -20,7 +20,7 @@ function VendorLayoutContent() {
   const location = useLocation();
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
-  const { kpis, notifications, bookingRequests } = useVendorData();
+  const { kpis, drivers = [], notifications, bookingRequests } = useVendorData();
 
   const unreadNotifs = notifications.filter((n) => !n.isRead).length;
   const pendingReqs = bookingRequests.filter((r) => r.status === 'Pending').length;
@@ -37,6 +37,12 @@ function VendorLayoutContent() {
       label: 'Vehicle Management',
       icon: Car,
       badge: kpis.totalVehicles ? String(kpis.totalVehicles) : undefined
+    },
+    {
+      to: '/vendor/drivers',
+      label: 'Driver Management',
+      icon: UserCheck,
+      badge: drivers.length ? String(drivers.length) : undefined
     },
     {
       to: '/vendor/pricing',
