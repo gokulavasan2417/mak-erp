@@ -359,37 +359,7 @@ export function BookingDetails() {
     return { totalClaimed, totalApproved, totalPending, totalPaid, totalRejected };
   }, [bookingExpenses]);
 
-  if (!booking) {
-    return (
-      <Card style={{ padding: '3rem', textAlign: 'center' }}>
-        <h2 style={{ color: 'var(--text-main, #090d16)' }}>Booking Not Found</h2>
-        <p style={{ color: 'var(--text-muted, #64748b)' }}>The booking #{id} does not exist or has been removed.</p>
-        <Button variant="primary" onClick={handleBack}>
-          Back
-        </Button>
-      </Card>
-    );
-  }
-
-  // Handle Driver Assignment Confirmation
-  const handleConfirmTripAssignment = () => {
-    if (!selectedDriverId) {
-      toast.error('Please select an eligible driver from the list');
-      return;
-    }
-    const success = confirmTripAssignment(booking.id, selectedDriverId);
-    if (success) {
-      setIsDriverModalOpen(false);
-      setSelectedDriverId('');
-      if (id) {
-        bookingService.getById(id).then((res) => {
-          if (res?.data) setRemoteBooking(res.data);
-        }).catch(() => {});
-      }
-    }
-  };
-
-  // 15-Point Financial Invoice Data
+  // 15-Point Financial Invoice Data (must stay above any early return to preserve hook order)
   const invoiceData = useMemo(() => {
     if (!booking) return null;
     const bId = booking.bookingNumber || booking.refId || booking.id || booking._id;
@@ -442,6 +412,36 @@ export function BookingDetails() {
       status: balDue === 0 ? 'Paid' : 'Partially Paid'
     };
   }, [booking, activeVehicle, activeDriver, expenseMetrics]);
+
+  if (!booking) {
+    return (
+      <Card style={{ padding: '3rem', textAlign: 'center' }}>
+        <h2 style={{ color: 'var(--text-main, #090d16)' }}>Booking Not Found</h2>
+        <p style={{ color: 'var(--text-muted, #64748b)' }}>The booking #{id} does not exist or has been removed.</p>
+        <Button variant="primary" onClick={handleBack}>
+          Back
+        </Button>
+      </Card>
+    );
+  }
+
+  // Handle Driver Assignment Confirmation
+  const handleConfirmTripAssignment = () => {
+    if (!selectedDriverId) {
+      toast.error('Please select an eligible driver from the list');
+      return;
+    }
+    const success = confirmTripAssignment(booking.id, selectedDriverId);
+    if (success) {
+      setIsDriverModalOpen(false);
+      setSelectedDriverId('');
+      if (id) {
+        bookingService.getById(id).then((res) => {
+          if (res?.data) setRemoteBooking(res.data);
+        }).catch(() => {});
+      }
+    }
+  };
 
   // Admin Start Trip Handler
   const handleAdminStartTrip = () => {
