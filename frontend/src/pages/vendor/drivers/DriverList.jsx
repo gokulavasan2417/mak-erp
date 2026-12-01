@@ -56,10 +56,12 @@ export function DriverList() {
     });
   }, [drivers, searchTerm, selectedStatus]);
 
-  const handleConfirmDelete = () => {
+  const handleConfirmDelete = async () => {
     if (!deleteModalDriver) return;
-    deleteDriver(deleteModalDriver.id);
-    setDeleteModalDriver(null);
+    const ok = await deleteDriver(deleteModalDriver.id || deleteModalDriver._id || deleteModalDriver.driverBadgeId);
+    if (ok !== false) {
+      setDeleteModalDriver(null);
+    }
   };
 
   return (
@@ -305,6 +307,15 @@ export function DriverList() {
                         onClick={() => navigate(`/vendor/drivers/${drv.id}/edit`)}
                       >
                         <Edit size={14} />
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setDeleteModalDriver(drv)}
+                        title="Delete driver"
+                        style={{ color: '#dc2626', borderColor: '#fecaca' }}
+                      >
+                        <Trash2 size={14} />
                       </Button>
                     </div>
                   </div>

@@ -1,5 +1,5 @@
 // MAK Tours & Travels ERP - Vendor Driver Details Page
-import React from 'react';
+import React, { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   UserCheck,
@@ -13,20 +13,38 @@ import {
   AlertTriangle,
   Calendar,
   CheckCircle2,
-  MapPin
+  MapPin,
+  Trash2
 } from 'lucide-react';
 import { Card, CardHeader, CardBody } from '../../../components/ui/Card';
 import { Button } from '../../../components/ui/Button';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
+import { Modal } from '../../../components/ui/Modal';
 import { useVendorData } from '../../../context/VendorDataContext';
 
 export function DriverDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { drivers, vehicles } = useVendorData();
+  const { drivers, vehicles, deleteDriver } = useVendorData();
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
-  const driver = drivers.find((d) => d.id === id) || drivers[0];
+  const driver = drivers.find((d) => d.id === id || d._id === id || d.driverBadgeId === id) || drivers[0];
   const assignedVehicle = vehicles.find((v) => v.id === driver?.assignedVehicleId);
+
+  const handleConfirmDelete = async () => {
+    if (!driver || isDeleting) return;
+    setIsDeleting(true);
+    try {
+      const ok = await deleteDriver(driver.id || driver._id || driver.driverBadgeId);
+      if (ok !== false) {
+        setShowDeleteModal(false);
+        navigate('/vendor/drivers');
+      }
+    } finally {
+      setIsDeleting(false);
+    }
+  };
 
   if (!driver) {
     return (
@@ -75,13 +93,22 @@ export function DriverDetails() {
           </div>
         </div>
 
-        <Button
-          variant="primary"
-          style={{ backgroundColor: '#2C3480' }}
-          onClick={() => navigate(`/vendor/drivers/${driver.id}/edit`)}
-        >
-          <Edit size={15} style={{ marginRight: '0.35rem' }} /> Edit Profile
-        </Button>
+        <div style={{ display: 'flex', gap: '0.625rem', alignItems: 'center' }}>
+          <Button
+            variant="primary"
+            style={{ backgroundColor: '#2C3480' }}
+            onClick={() => navigate(`/vendor/drivers/${driver.id}/edit`)}
+          >
+            <Edit size={15} style={{ marginRight: '0.35rem' }} /> Edit Profile
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => setShowDeleteModal(true)}
+            style={{ color: '#dc2626', borderColor: '#fecaca', backgroundColor: '#fef2f2' }}
+          >
+            <Trash2 size={15} style={{ marginRight: '0.35rem' }} /> Remove Driver
+          </Button>
+        </div>
       </div>
 
       {/* Main Profile Card */}
@@ -206,6 +233,32 @@ export function DriverDetails() {
           </div>
         </div>
       </div>
+
+      {/* Delete Driver Confirmation Modal */}
+      <Modal
+        isOpen={showDeleteModal}
+        onClose={() => !isDeleting && setShowDeleteModal(false)}
+        title="Remove Driver from Roster"
+        footer={
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', width: '100%' }}>
+            <Button variant="outline" onClick={() => setShowDeleteModal(false)} disabled={isDeleting}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              style={{ backgroundColor: '#dc2626', borderColor: '#dc2626', color: '#ffffff' }}
+              onClick={handleConfirmDelete}
+              disabled={isDeleting}
+            >
+              {isDeleting ? 'Removing...' : 'Confirm Remove'}
+            </Button>
+          </div>
+        }
+      >
+        <p style={{ fontSize: '0.875rem', color: '#475569', margin: 0 }}>
+          Are you sure you want to remove <strong>{driver.name} ({driver.phone})</strong> from your driver roster and Vendor App?
+        </p>
+      </Modal>
     </div>
   );
 }
