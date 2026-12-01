@@ -705,13 +705,21 @@ export const bookingController = {
         }).lean();
 
         if (!v) {
-          return res.status(404).json({
-            status: 'error',
-            code: 'CROSS_TENANT_RELATIONSHIP_FORBIDDEN',
-            message: 'Vehicle does not belong to this company or was not found in company fleet'
-          });
-        }
-
+          if (
+            existingBooking.assignedVehicle &&
+            (['Confirmed by Admin', 'Vendor Confirmed - Awaiting Admin', 'Allocated by Vendor'].includes(
+              req.body.vendorAppAssignmentStatus
+            ) || Boolean(existingBooking.assignedVendorId))
+          ) {
+            finalVehicleObj = existingBooking.assignedVehicle;
+          } else {
+            return res.status(404).json({
+              status: 'error',
+              code: 'CROSS_TENANT_RELATIONSHIP_FORBIDDEN',
+              message: 'Vehicle does not belong to this company or was not found in company fleet'
+            });
+          }
+        } else {
         if (v.isActive === false || ['Maintenance', 'Unavailable', 'Inactive'].includes(v.status)) {
           return res.status(400).json({
             status: 'error',
@@ -764,6 +772,7 @@ export const bookingController = {
           vendorPayoutPercent: vendorPayoutPercent ?? v.vendorPayoutPercent ?? null,
           vendorPayableAmount: vendorPayableAmount || 0
         };
+        }
       }
 
       // Validate driver within booking's tenant
@@ -780,15 +789,21 @@ export const bookingController = {
         }).lean();
 
         if (!d) {
-          if (req.body.vendorAppAssignmentStatus === 'Allocated by Vendor') {
-            finalDriverObj = {
-              id: driverId,
-              name: driverName || 'Vendor Driver',
-              fullName: driverName || 'Vendor Driver',
-              phone: driverPhone || '',
-              ownership: 'Vendor Attached',
-              status: 'Accepted'
-            };
+          const isVendorAssignment =
+            ['Allocated by Vendor', 'Vendor Confirmed - Awaiting Admin', 'Confirmed by Admin'].includes(
+              req.body.vendorAppAssignmentStatus
+            ) || Boolean(existingBooking.assignedVendorId);
+          if (isVendorAssignment) {
+            finalDriverObj = existingBooking.assignedDriver
+              ? { ...existingBooking.assignedDriver, status: req.body.driverAssignmentStatus || 'Accepted' }
+              : {
+                  id: driverId,
+                  name: driverName || 'Vendor Driver',
+                  fullName: driverName || 'Vendor Driver',
+                  phone: driverPhone || '',
+                  ownership: 'Vendor Attached',
+                  status: req.body.driverAssignmentStatus || 'Accepted'
+                };
           } else {
             return res.status(404).json({
               status: 'error',
