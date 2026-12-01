@@ -17,18 +17,23 @@ import {
   FileCheck,
   ShieldCheck,
   Landmark,
-  CheckCircle
+  CheckCircle,
+  Trash2
 } from 'lucide-react';
 import { Card, CardHeader, CardBody } from '../../../components/ui/Card';
 import { Button } from '../../../components/ui/Button';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
+import { Modal } from '../../../components/ui/Modal';
 import { useAdminData } from '../../../context/AdminDataContext';
+import { getVendorAttachedVehicles } from '../../../utils/vendorFleetUtils';
 
 export function VendorDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { vendors = [], vehicles = [], payments = [], updateVendorStatus } = useAdminData();
+  const { vendors = [], vehicles = [], payments = [], updateVendorStatus, deleteVendor } = useAdminData();
   const [approving, setApproving] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const formatInr = (val) => {
     const num = Number(val);
@@ -52,10 +57,22 @@ export function VendorDetails() {
     );
   }
 
-  // Vehicles attached from this vendor (if any match vendor ownership)
-  const attachedVehicles = vehicles.filter(
-    (veh) => veh.ownership === 'Attached' || (veh.vendorId && veh.vendorId === vendor.id)
-  );
+  // Vehicles attached from this vendor
+  const attachedVehicles = getVendorAttachedVehicles(vendor, vehicles);
+
+  const handleConfirmDeleteVendor = async () => {
+    if (deleting || !deleteVendor) return;
+    try {
+      setDeleting(true);
+      const ok = await deleteVendor(vendor.id || vendor.vendorId || vendor._id);
+      if (ok) {
+        setShowDeleteModal(false);
+        navigate('/admin/vendors');
+      }
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const normalizedStatus = (vendor.status || '').toString().trim().toLowerCase();
   const isApproved = normalizedStatus === 'active' || normalizedStatus === 'approved';
@@ -148,6 +165,14 @@ export function VendorDetails() {
           >
             <IndianRupee size={15} style={{ marginRight: '0.35rem' }} /> Disburse Payout
           </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setShowDeleteModal(true)}
+            style={{ color: '#dc2626', borderColor: '#fecaca', backgroundColor: '#fef2f2' }}
+          >
+            <Trash2 size={15} style={{ marginRight: '0.35rem' }} /> Remove Vendor
+          </Button>
         </div>
       </div>
 
@@ -156,7 +181,7 @@ export function VendorDetails() {
         <div style={{ backgroundColor: '#ffffff', padding: '1.15rem', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
           <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#64748b' }}>ATTACHED VEHICLES</span>
           <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#0f172a', marginTop: '0.35rem' }}>
-            {vendor.attachedVehiclesCount ?? vendor.totalVehiclesAttached ?? vendor.fleetCount ?? 0}
+            {attachedVehicles.length}
           </div>
           <span style={{ fontSize: '0.75rem', color: '#16a34a' }}>Active commercial units</span>
         </div>
@@ -366,6 +391,44 @@ export function VendorDetails() {
           </Card>
         </div>
       </div>
+
+      {/* Permanent Vendor Removal Confirmation Modal */}
+      <Modal
+        isOpen={showDeleteModal}
+        onClose={() => !deleting && setShowDeleteModal(false)}
+        title="Remove Vendor Partner Permanently"
+        subtitle={`Are you sure you want to remove ${vendor.businessName || vendor.companyName || vendor.name}?`}
+        maxWidth="480px"
+        footer={
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', width: '100%' }}>
+            <Button variant="outline" onClick={() => setShowDeleteModal(false)} disabled={deleting}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              onClick={handleConfirmDeleteVendor}
+              disabled={deleting}
+              style={{ backgroundColor: '#dc2626', borderColor: '#dc2626', color: '#ffffff' }}
+            >
+              {deleting ? 'Removing...' : 'Yes, Remove Permanently'}
+            </Button>
+          </div>
+        }
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', fontSize: '0.875rem', color: '#334155', lineHeight: 1.5 }}>
+          <p style={{ margin: 0 }}>
+            This action will <strong>permanently delete</strong> this vendor partner from the database, along with:
+          </p>
+          <ul style={{ margin: 0, paddingLeft: '1.25rem', color: '#64748b' }}>
+            <li>The vendor&apos;s login account ({vendor.email || 'if linked'})</li>
+            <li>{attachedVehicles.length} attached fleet vehicle(s) belonging to this vendor</li>
+            <li>All vendor-attached drivers registered under this vendor</li>
+          </ul>
+          <p style={{ margin: 0, color: '#dc2626', fontWeight: 600 }}>
+            This cannot be undone.
+          </p>
+        </div>
+      </Modal>
     </div>
   );
 }

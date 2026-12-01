@@ -2,6 +2,9 @@
 // Collection: vendors (Separate collection for Vendors)
 import { Vendor } from '../models/Vendor.js';
 import { Vehicle } from '../models/Vehicle.js';
+import { User } from '../models/User.js';
+import { Driver } from '../models/Driver.js';
+import { VendorDriver } from '../models/VendorDriver.js';
 import { buildTenantQuery, mergeTenantFilter } from '../middleware/tenantMiddleware.js';
 import { notifyVendorStatusToTaxiApp } from '../services/makTaxiIntegrationService.js';
 
@@ -136,19 +139,48 @@ export const vendorController = {
       const tenantId = req.tenantId || req.user?.tenantId || req.headers['x-tenant-id'] || 'mak-tours';
       const tenantQuery = req.tenantQuery || buildTenantQuery(tenantId);
       const specificFilter = {
-        $or: [{ id }, { vendorId: id }, { _id: id.match(/^[0-9a-fA-F]{24}$/) ? id : null }]
+        $or: [{ id }, { vendorId: id }, ...(id.match(/^[0-9a-fA-F]{24}$/) ? [{ _id: id }] : [])]
       };
       const findQuery = (!req.isSuperAdmin || req.tenantId)
         ? mergeTenantFilter(tenantQuery, specificFilter)
         : specificFilter;
 
-      const deleted = await Vendor.findOneAndDelete(findQuery);
+      const vendor = await Vendor.findOne(findQuery).lean();
 
-      if (!deleted) {
+      if (!vendor) {
         return res.status(404).json({ status: 'error', message: 'Vendor not found' });
       }
 
-      return res.status(200).json({ status: 'success', message: 'Vendor deleted successfully' });
+      const vendorIds = [
+        vendor.id,
+        vendor.vendorId,
+        vendor.externalVendorId,
+        vendor._id?.toString()
+      ].filter(Boolean);
+
+      // Completely remove vendor and linked login/fleet/driver records from MongoDB
+      await Promise.all([
+        Vendor.deleteOne({ _id: vendor._id }),
+        User.deleteMany({
+          role: 'vendor',
+          $or: [
+            ...(vendor.email ? [{ email: String(vendor.email).toLowerCase().trim() }] : []),
+            ...vendorIds.map((vid) => ({ vendorId: vid }))
+          ]
+        }),
+        Vehicle.deleteMany({
+          $or: vendorIds.map((vid) => ({ vendorId: vid }))
+        }),
+        VendorDriver.deleteMany({ vendorId: vendor._id }),
+        Driver.deleteMany({
+          $or: [
+            { vendorObjectId: vendor._id },
+            ...vendorIds.map((vid) => ({ vendorId: vid }))
+          ]
+        })
+      ]);
+
+      return res.status(200).json({ status: 'success', message: 'Vendor and linked records permanently removed from database' });
     } catch (err) {
       next(err);
     }

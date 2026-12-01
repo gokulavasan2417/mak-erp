@@ -27,10 +27,11 @@ import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { Pagination } from '../../../components/ui/Pagination';
 import { useAdminData } from '../../../context/AdminDataContext';
 import { vendorCategories, vendorStatuses } from '../../../data';
+import { getVendorAttachedVehicles } from '../../../utils/vendorFleetUtils';
 
 export function VendorList() {
   const navigate = useNavigate();
-  const { vendors, updateVendorStatus } = useAdminData();
+  const { vendors, vehicles = [], updateVendorStatus } = useAdminData();
 
   const [viewMode, setViewMode] = useState('grid'); // 'grid' (default modern cards) or 'table'
   const [searchTerm, setSearchTerm] = useState('');
@@ -77,9 +78,11 @@ export function VendorList() {
     });
   }, [vendors, searchTerm, categoryFilter, statusFilter]);
 
+  const getAttachedCount = (vnd) => getVendorAttachedVehicles(vnd, vehicles).length;
+
   // Aggregate metrics
   const totalAttachedFleet = (vendors || []).reduce(
-    (sum, v) => sum + Number(v?.attachedVehiclesCount || v?.totalVehiclesAttached || v?.fleetCount || 0),
+    (sum, v) => sum + getAttachedCount(v),
     0
   );
   const totalPayableOutstanding = (vendors || []).reduce(
@@ -101,7 +104,7 @@ export function VendorList() {
       `"${v.contactPerson || v.name}"`,
       v.phone,
       v.city,
-      v.attachedVehiclesCount,
+      getAttachedCount(v),
       v.totalInvoiced,
       v.outstandingBalance,
       v.status
@@ -479,7 +482,7 @@ export function VendorList() {
                         ATTACHED FLEET
                       </span>
                       <div style={{ fontSize: '1rem', fontWeight: 800, color: '#0f172a', marginTop: '0.15rem' }}>
-                        {vnd.attachedVehiclesCount ?? vnd.totalVehiclesAttached ?? vnd.fleetCount ?? 0} Units
+                        {getAttachedCount(vnd)} {getAttachedCount(vnd) === 1 ? 'Unit' : 'Units'}
                       </div>
                     </div>
 
@@ -639,7 +642,7 @@ export function VendorList() {
 
                     <td style={{ padding: '0.875rem 1rem', textAlign: 'center' }}>
                       <span style={{ fontWeight: 700, color: '#0f172a', fontSize: '0.95rem' }}>
-                        {vnd.attachedVehiclesCount ?? vnd.totalVehiclesAttached ?? vnd.fleetCount ?? 0}
+                        {getAttachedCount(vnd)}
                       </span>
                     </td>
 

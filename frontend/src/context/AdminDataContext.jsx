@@ -887,11 +887,39 @@ export function AdminDataProvider({ children }) {
   };
 
   const deleteVendor = async (id) => {
-    setVendors((prev) => prev.filter((v) => v.id !== id));
-    if (vendorService?.delete) {
-      vendorService.delete(id).catch(() => {});
+    try {
+      if (vendorService?.delete) {
+        await vendorService.delete(id);
+      }
+      const targetVendor = vendors.find((v) => v.id === id || v.vendorId === id || v._id === id);
+      const matchIds = new Set(
+        [id, targetVendor?.id, targetVendor?.vendorId, targetVendor?._id, targetVendor?.externalVendorId]
+          .filter(Boolean)
+          .map((x) => String(x).toUpperCase())
+      );
+
+      setVendors((prev) =>
+        prev.filter((v) => v.id !== id && v.vendorId !== id && v._id !== id)
+      );
+
+      if (setVehicles) {
+        setVehicles((prev) =>
+          (prev || []).filter((veh) => !veh.vendorId || !matchIds.has(String(veh.vendorId).toUpperCase()))
+        );
+      }
+      if (setDrivers) {
+        setDrivers((prev) =>
+          (prev || []).filter((drv) => !drv.vendorId || !matchIds.has(String(drv.vendorId).toUpperCase()))
+        );
+      }
+
+      toast.success('Vendor permanently removed from database');
+      return true;
+    } catch (err) {
+      console.error('Failed to delete vendor:', err);
+      toast.error(err?.response?.data?.message || err?.message || 'Failed to delete vendor from database');
+      return false;
     }
-    toast.info(`Vendor removed`);
   };
 
   // --- HOTEL OPERATIONS ---
