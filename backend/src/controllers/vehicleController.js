@@ -220,10 +220,10 @@ export const vehicleController = {
           }).lean();
           if (venDoc) {
             data.vendorId = venDoc.vendorId || venDoc.id || lookupVenId;
-            data.vendorName = data.vendorName || venDoc.companyName || venDoc.name || '';
-            data.vendorCode = data.vendorCode || venDoc.vendorCode || venDoc.id || '';
-            data.vendorContact = data.vendorContact || venDoc.phone || venDoc.mobile || '';
-            data.vendorCity = data.vendorCity || venDoc.city || '';
+            data.vendorName = venDoc.companyName || venDoc.name || data.vendorName || '';
+            data.vendorCode = venDoc.vendorCode || venDoc.vendorId || venDoc.id || data.vendorCode || '';
+            data.vendorContact = venDoc.phone || venDoc.mobile || data.vendorContact || '';
+            data.vendorCity = venDoc.city || data.vendorCity || '';
           }
         }
       }

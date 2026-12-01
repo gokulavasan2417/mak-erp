@@ -537,7 +537,11 @@ export const authController = {
       if (!safeUser.phone && safeUser.mobileNumber) safeUser.phone = safeUser.mobileNumber;
 
       safeUser.tenantId = tenantId;
-      safeUser.companyName = company?.name || safeUser.company || 'MAK Tours & Travels';
+      if (safeUser.role === 'vendor') {
+        safeUser.companyName = safeUser.companyName || safeUser.company || safeUser.name || 'Partner Vendor';
+      } else {
+        safeUser.companyName = company?.name || safeUser.company || 'MAK Tours & Travels';
+      }
       safeUser.tenant = company
         ? {
             tenantId: company.tenantId,

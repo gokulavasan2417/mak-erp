@@ -425,17 +425,60 @@ export function FleetList() {
                       </div>
                     </div>
 
-                    <div style={{ backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '0.75rem', fontSize: '0.8rem' }}>
-                      <div style={{ fontSize: '0.68rem', fontWeight: 800, color: '#64748b', textTransform: 'uppercase', marginBottom: '0.25rem' }}>
-                        Submitted By Vendor Partner
-                      </div>
-                      <div style={{ fontWeight: 800, color: '#0f172a', fontSize: '0.9rem' }}>
-                        {v.vendorName || 'Partner Vendor'}
-                      </div>
-                      <div style={{ fontSize: '0.75rem', color: '#475569', marginTop: '0.15rem' }}>
-                        ID: {v.vendorCode || v.vendorId || 'N/A'} {v.vendorContact ? `• ${v.vendorContact}` : ''} {v.vendorCity ? `• ${v.vendorCity}` : ''}
-                      </div>
-                    </div>
+                    {(() => {
+                      const matchedVendor = (vendors || []).find(
+                        (vn) =>
+                          vn &&
+                          ((v.vendorId && (vn.vendorId === v.vendorId || vn.id === v.vendorId || vn._id === v.vendorId)) ||
+                            (v.vendorCode && (vn.vendorCode === v.vendorCode || vn.vendorId === v.vendorCode)) ||
+                            (v.vendorContact && vn.phone && vn.phone === v.vendorContact))
+                      );
+                      const displayVendorName =
+                        matchedVendor?.businessName ||
+                        matchedVendor?.companyName ||
+                        matchedVendor?.name ||
+                        (v.vendorName && v.vendorName !== 'MAK Tours & Travels' ? v.vendorName : 'Partner Vendor');
+                      const displayOwner = matchedVendor?.contactPerson || matchedVendor?.ownerName || '';
+                      const displayPhone = matchedVendor?.phone || v.vendorContact || '';
+                      const displayEmail = matchedVendor?.email || '';
+                      const displayCity = matchedVendor?.city || v.vendorCity || '';
+                      const displayVendorId = matchedVendor?.vendorId || matchedVendor?.id || v.vendorCode || v.vendorId || 'N/A';
+
+                      return (
+                        <div style={{ backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '0.75rem', fontSize: '0.8rem' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem' }}>
+                            <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#64748b', textTransform: 'uppercase' }}>
+                              Submitted By Vendor Partner
+                            </span>
+                            {matchedVendor && (
+                              <button
+                                type="button"
+                                onClick={() => navigate(`/admin/vendors/${matchedVendor.id || matchedVendor.vendorId}`)}
+                                style={{ background: 'none', border: 'none', padding: 0, color: '#2C3480', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }}
+                              >
+                                View Vendor →
+                              </button>
+                            )}
+                          </div>
+                          <div style={{ fontWeight: 800, color: '#0f172a', fontSize: '0.9rem' }}>
+                            {displayVendorName}
+                          </div>
+                          {displayOwner && displayOwner.toLowerCase() !== displayVendorName.toLowerCase() && (
+                            <div style={{ fontSize: '0.75rem', color: '#334155', fontWeight: 600, marginTop: '0.1rem' }}>
+                              Owner / Contact: {displayOwner}
+                            </div>
+                          )}
+                          <div style={{ fontSize: '0.75rem', color: '#475569', marginTop: '0.15rem' }}>
+                            ID: {displayVendorId} {displayPhone ? `• ${displayPhone}` : ''} {displayCity ? `• ${displayCity}` : ''}
+                          </div>
+                          {displayEmail && (
+                            <div style={{ fontSize: '0.72rem', color: '#64748b', marginTop: '0.1rem' }}>
+                              {displayEmail}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
 
                     <div style={{ display: 'flex', gap: '0.625rem', marginTop: 'auto', paddingTop: '0.5rem' }}>
                       <Button
