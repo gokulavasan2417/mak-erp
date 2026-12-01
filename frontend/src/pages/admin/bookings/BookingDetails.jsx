@@ -50,6 +50,7 @@ import { useTripContext } from '../../../context/TripContext';
 import { useToast } from '../../../context/ToastContext';
 import { bookingService } from '../../../services';
 import { formatDateDMY } from '../../../utils/dateUtils';
+import { computeVendorSettlement } from '../../../utils/vendorSettlement';
 
 export function BookingDetails() {
   const { id } = useParams();
@@ -863,9 +864,96 @@ export function BookingDetails() {
                     )}
                   </div>
                 ) : (
-                  ' + $target + '
+                  <div style={{ backgroundColor: effectiveBal > 0 ? '#fffbeb' : '#f0fdf4', border: '1px solid ' + (effectiveBal > 0 ? '#fde68a' : '#bbf7d0'), borderRadius: '10px', padding: '0.75rem 1rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.72rem', fontWeight: 800, color: effectiveBal > 0 ? '#b45309' : '#16a34a' }}>
+                      <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: effectiveBal > 0 ? '#f59e0b' : '#16a34a' }} />
+                      BALANCE TO BE PAID
+                    </div>
+                    <div style={{ fontSize: '1.25rem', fontWeight: 900, color: effectiveBal > 0 ? '#d97706' : '#15803d', marginTop: '0.2rem' }}>
+                      ₹{effectiveBal.toLocaleString('en-IN')}
+                    </div>
+                    <div style={{ fontSize: '0.72rem', fontWeight: 700, color: effectiveBal > 0 ? '#b45309' : '#15803d', marginTop: '0.15rem' }}>
+                      {effectiveBal > 0 ? 'Collect at Departure / Pending' : '✓ No balance due'}
+                    </div>
+                  </div>
                 )}
               </div>
+
+              {(() => {
+                const vendorAwareBooking = {
+                  ...booking,
+                  assignedVehicle: activeVehicle || booking.assignedVehicle,
+                  assignedVendorId: booking.assignedVendorId || activeVehicle?.vendorId || ''
+                };
+                const stl = computeVendorSettlement(vendorAwareBooking);
+                if (!stl.isVendorVehicle) return null;
+
+                return (
+                  <div style={{ marginTop: '0.25rem', padding: '0.9rem 1rem', borderRadius: '10px', backgroundColor: '#F8FAFC', border: '1px solid #CBD5E1', display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+                      <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#0F172A', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                        🤝 Vendor Payment &amp; Commission Settlement ({stl.payoutPercent}% Vendor / {stl.commissionPercent}% Admin)
+                      </div>
+                      <Badge variant={stl.settlementStatus === 'Settled' ? 'success' : 'warning'} size="sm">
+                        {stl.settlementStatus === 'Settled' ? '✓ Settled' : '⏳ Pending Settlement'}
+                      </Badge>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '0.6rem', fontSize: '0.8rem' }}>
+                      <div style={{ background: '#fff', padding: '0.55rem 0.7rem', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
+                        <div style={{ fontSize: '0.68rem', color: '#64748B', fontWeight: 700 }}>PAID ONLINE (TO ADMIN)</div>
+                        <div style={{ fontWeight: 800, color: '#15803D', fontSize: '0.95rem' }}>₹{stl.onlinePaidAmount.toLocaleString('en-IN')}</div>
+                      </div>
+                      <div style={{ background: '#fff', padding: '0.55rem 0.7rem', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
+                        <div style={{ fontSize: '0.68rem', color: '#64748B', fontWeight: 700 }}>CASH AT DEPART (BY VENDOR)</div>
+                        <div style={{ fontWeight: 800, color: '#B45309', fontSize: '0.95rem' }}>₹{stl.cashToCollectByVendor.toLocaleString('en-IN')}</div>
+                      </div>
+                      <div style={{ background: '#fff', padding: '0.55rem 0.7rem', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
+                        <div style={{ fontSize: '0.68rem', color: '#64748B', fontWeight: 700 }}>ADMIN COMMISSION ({stl.commissionPercent}%)</div>
+                        <div style={{ fontWeight: 800, color: '#2C3480', fontSize: '0.95rem' }}>₹{stl.adminCommission.toLocaleString('en-IN')}</div>
+                      </div>
+                      <div style={{ background: '#fff', padding: '0.55rem 0.7rem', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
+                        <div style={{ fontSize: '0.68rem', color: '#64748B', fontWeight: 700 }}>VENDOR SHARE ({stl.payoutPercent}%)</div>
+                        <div style={{ fontWeight: 800, color: '#0F172A', fontSize: '0.95rem' }}>₹{stl.vendorShare.toLocaleString('en-IN')}</div>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', paddingTop: '0.35rem', borderTop: '1px dashed #CBD5E1' }}>
+                      <div style={{ fontSize: '0.82rem', fontWeight: 800, color: stl.vendorOwesAdmin > 0 ? '#DC2626' : stl.adminOwesVendor > 0 ? '#2C3480' : '#16A34A' }}>
+                        {stl.vendorOwesAdmin > 0
+                          ? `⚠️ Vendor Owes Commission to Admin: ₹${stl.vendorOwesAdmin.toLocaleString('en-IN')}`
+                          : stl.adminOwesVendor > 0
+                          ? `💳 Admin to Pay Vendor: ₹${stl.adminOwesVendor.toLocaleString('en-IN')}`
+                          : '✓ Balanced (₹0 Net Due)'}
+                      </div>
+
+                      {stl.settlementStatus !== 'Settled' && (
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          style={{ backgroundColor: '#16a34a', fontWeight: 700 }}
+                          onClick={async () => {
+                            try {
+                              const targetId = booking.id || booking.bookingNumber || booking.refId;
+                              const res = await bookingService.settleVendor(targetId, {});
+                              if (res?.data) {
+                                setRemoteBooking(res.data);
+                              } else {
+                                setRemoteBooking((prev) => ({ ...(prev || booking), vendorSettlementStatus: 'Settled' }));
+                              }
+                              toast.success('Vendor settlement marked as Settled!');
+                            } catch (err) {
+                              toast.error(err?.response?.data?.message || 'Failed to mark settlement');
+                            }
+                          }}
+                        >
+                          ✓ Mark Settlement Completed
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           );
         })()}

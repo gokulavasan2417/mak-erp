@@ -47,6 +47,13 @@ export const bookingService = {
   },
 
   /**
+   * Mark vendor commission / payout settlement as Settled
+   */
+  async settleVendor(id, payload = {}) {
+    return apiClient.post(`/bookings/${id}/settle-vendor`, payload);
+  },
+
+  /**
    * Change booking status
    */
   async updateStatus(id, status, metadata = {}) {

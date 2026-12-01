@@ -317,15 +317,20 @@ export function BookingList() {
 
                   {/* Financial Footer */}
                   <div style={{ marginTop: 'auto', paddingTop: '0.875rem', borderTop: '1px solid #f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <div>
+                    <div style={{ minWidth: 0 }}>
                       <span style={{ fontSize: '0.68rem', color: '#64748b', fontWeight: 700, textTransform: 'uppercase', display: 'block' }}>
-                        Vendor Payable
+                        {b.vendorOwesAdmin > 0
+                          ? 'Commission Due to Admin'
+                          : b.adminOwesVendor > 0
+                          ? 'Receivable from Admin'
+                          : 'Vendor Share'}
                       </span>
-                      <div style={{ fontSize: '1.25rem', fontWeight: 800, color: '#0f172a' }}>
-                        ₹{b.vendorPayable?.toLocaleString('en-IN')}
+                      <div style={{ fontSize: '1.25rem', fontWeight: 800, color: b.vendorOwesAdmin > 0 ? '#dc2626' : '#0f172a' }}>
+                        ₹{(b.vendorOwesAdmin > 0 ? b.vendorOwesAdmin : b.adminOwesVendor > 0 ? b.adminOwesVendor : b.vendorPayable || 0).toLocaleString('en-IN')}
                       </div>
-                      <span style={{ fontSize: '0.7rem', color: b.paymentStatus === 'Settled' ? '#16a34a' : '#d97706', fontWeight: 600 }}>
+                      <span style={{ fontSize: '0.7rem', color: b.paymentStatus === 'Settled' ? '#16a34a' : '#d97706', fontWeight: 600, display: 'block' }}>
                         {b.paymentStatus === 'Settled' ? 'Settled ✓' : 'Pending Settlement'}
+                        {b.cashToCollectByVendor > 0 ? ` • Cash: ₹${b.cashToCollectByVendor.toLocaleString('en-IN')}` : ''}
                       </span>
                     </div>
 

@@ -5,6 +5,7 @@ import { Booking } from '../models/Booking.js';
 import { Vehicle } from '../models/Vehicle.js';
 import { Driver } from '../models/Driver.js';
 import { Vendor } from '../models/Vendor.js';
+import { computeVendorSettlement } from '../utils/vendorSettlement.js';
 import { dispatchOutstationTripToVendor } from '../services/makTaxiIntegrationService.js';
 import { sequenceService } from '../services/sequenceService.js';
 import { stripProtectedFields, whitelistFields } from '../utils/fieldHelper.js';
@@ -873,6 +874,29 @@ export const bookingController = {
       if (finalVehicleObj) {
         setPayload.assignedVehicle = finalVehicleObj;
         setPayload.vehicleRatePerKm = finalVehicleObj.ratePerKm || finalVehicleObj.pricePerKm || 0;
+        if (finalVehicleObj.isVendorVehicle || finalVehicleObj.vendorId) {
+          const settlement = computeVendorSettlement(
+            { ...(existingBooking.toObject ? existingBooking.toObject() : existingBooking), assignedVehicle: finalVehicleObj, assignedVendorId: finalVehicleObj.vendorId || existingBooking.assignedVendorId },
+            vendorPayoutPercent ?? finalVehicleObj.vendorPayoutPercent
+          );
+          setPayload.vendorPayoutPercent = settlement.payoutPercent;
+          setPayload.vendorPayableAmount = settlement.vendorShare;
+          setPayload.vendorCommissionAmount = settlement.adminCommission;
+          setPayload.onlinePaidAmount = settlement.onlinePaidAmount;
+          setPayload.cashToCollectByVendor = settlement.cashToCollectByVendor;
+          setPayload.vendorOwesAdmin = settlement.vendorOwesAdmin;
+          setPayload.adminOwesVendor = settlement.adminOwesVendor;
+          setPayload.vendorSettlementDirection = settlement.settlementDirection;
+          if (!existingBooking.vendorSettlementStatus || existingBooking.vendorSettlementStatus !== 'Settled') {
+            setPayload.vendorSettlementStatus = settlement.settlementStatus;
+          }
+        } else {
+          setPayload.vendorPayableAmount = 0;
+          setPayload.vendorCommissionAmount = 0;
+          setPayload.vendorOwesAdmin = 0;
+          setPayload.adminOwesVendor = 0;
+          setPayload.vendorSettlementDirection = 'NONE';
+        }
       }
       if (finalDriverObj) setPayload.assignedDriver = finalDriverObj;
       if (driverCompensationAmount !== undefined) setPayload.driverCompensationAmount = Number(driverCompensationAmount);
@@ -931,6 +955,54 @@ export const bookingController = {
   },
 
   /**
+   * Mark vendor commission / payout settlement as Settled on a booking
+   */
+  settleVendorCommission: async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const { reference = '', notes = '' } = req.body || {};
+      const tenantId = (req.tenantId || req.user?.tenantId || 'mak-tours').toLowerCase().trim();
+
+      const orClauses = [{ id }, { refId: id }, { bookingNumber: id }, { bookingId: id }];
+      if (typeof id === 'string' && id.match(/^[0-9a-fA-F]{24}$/)) {
+        orClauses.push({ _id: id });
+      }
+
+      const booking = await Booking.findOne({ ...buildTenantQuery(tenantId), $or: orClauses });
+      if (!booking) {
+        return res.status(404).json({ status: 'error', message: 'Booking not found' });
+      }
+
+      const settlement = computeVendorSettlement(booking.toObject ? booking.toObject() : booking);
+      booking.vendorPayableAmount = settlement.vendorShare;
+      booking.vendorCommissionAmount = settlement.adminCommission;
+      booking.onlinePaidAmount = settlement.onlinePaidAmount;
+      booking.cashToCollectByVendor = settlement.cashToCollectByVendor;
+      booking.vendorOwesAdmin = settlement.vendorOwesAdmin;
+      booking.adminOwesVendor = settlement.adminOwesVendor;
+      booking.vendorSettlementDirection = settlement.settlementDirection;
+      booking.vendorSettlementStatus = 'Settled';
+      booking.vendorSettledAt = new Date();
+      booking.vendorSettlementRef = reference || `STL-${Date.now().toString().slice(-6)}`;
+
+      if (!Array.isArray(booking.assignmentTimeline)) booking.assignmentTimeline = [];
+      booking.assignmentTimeline.push({
+        id: `TL-STL-${Date.now()}`,
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        event: `Vendor settlement marked Settled (Ref: ${booking.vendorSettlementRef})${notes ? ` — ${notes}` : ''}`,
+        actor: 'Operations Admin',
+        status: 'Settled'
+      });
+
+      await booking.save();
+      const enriched = await enrichBookingWithAssignments(booking.toObject ? booking.toObject() : booking, tenantId);
+      return res.status(200).json({ status: 'success', data: enriched });
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  /**
    * Assign Outstation Booking directly to a Partner Vendor (MAK TAXI App)
    * The vendor will allocate driver & vehicle from their app.
    */
@@ -968,9 +1040,41 @@ export const bookingController = {
         return res.status(404).json({ status: 'error', message: 'Vendor partner not found' });
       }
 
-      const totalAmt = Number(booking.totalAmount || booking.pricing || booking.totalFare || 0);
+      // Enforce: block assignment if vendor has unsettled commission owed to Admin from prior bookings
+      const vendorAliases = [vendor.vendorId, vendor.id, vendor.externalVendorId, vendor._id?.toString()].filter(Boolean);
+      const unsettledBookings = await Booking.find({
+        ...buildTenantQuery(tenantId),
+        _id: { $ne: booking._id },
+        assignedVendorId: { $in: vendorAliases },
+        bookingStatus: { $ne: 'Cancelled' },
+        status: { $ne: 'Cancelled' },
+        vendorSettlementStatus: { $ne: 'Settled' },
+        vendorOwesAdmin: { $gt: 0 }
+      }).lean();
+
+      if (unsettledBookings.length > 0) {
+        const totalDue = unsettledBookings.reduce((sum, b) => sum + Number(b.vendorOwesAdmin || 0), 0);
+        const refs = unsettledBookings.map((b) => '#' + (b.bookingNumber || b.id)).join(', ');
+        return res.status(409).json({
+          status: 'error',
+          code: 'VENDOR_COMMISSION_UNSETTLED',
+          message: `Cannot assign next trip to ${vendor.companyName || vendor.name}: Pending commission of ₹${totalDue.toLocaleString('en-IN')} from ${refs} has not been settled to Admin.`
+        });
+      }
+
       const payoutPct = Number(vendorPayoutPercent ?? vendor.contractPayoutPercent ?? 85);
-      const payableAmt = Math.round(totalAmt * (payoutPct / 100));
+      const settlement = computeVendorSettlement(
+        { ...(booking.toObject ? booking.toObject() : booking), assignedVendorId: vendor.vendorId || vendor.id },
+        payoutPct
+      );
+      const payableAmt = settlement.vendorShare;
+      booking.vendorCommissionAmount = settlement.adminCommission;
+      booking.onlinePaidAmount = settlement.onlinePaidAmount;
+      booking.cashToCollectByVendor = settlement.cashToCollectByVendor;
+      booking.vendorOwesAdmin = settlement.vendorOwesAdmin;
+      booking.adminOwesVendor = settlement.adminOwesVendor;
+      booking.vendorSettlementDirection = settlement.settlementDirection;
+      booking.vendorSettlementStatus = settlement.settlementStatus;
 
       const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       const timelineEntry = {

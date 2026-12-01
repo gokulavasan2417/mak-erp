@@ -17,6 +17,7 @@ import {
 } from '../data/vendorPortalData';
 import { useToast } from './ToastContext';
 import { useTripContext } from './TripContext';
+import { computeVendorSettlement } from '../utils/vendorSettlement';
 import { useAuth } from '../hooks/useAuth';
 import { loadStoredJson, saveStoredJson } from '../utils/storage';
 import { generateId } from '../utils/idGenerator';
@@ -181,10 +182,11 @@ export function VendorDataProvider({ children }) {
         );
       })
       .map((b) => {
-        const total = Number(b.totalAmount || b.pricing || b.totalFare || 0);
-        const payoutPct = Number(b.vendorPayoutPercent || 85);
-        const vendorPayable = Number(b.vendorPayableAmount || Math.round(total * (payoutPct / 100)));
-        const adminCommission = Math.max(0, total - vendorPayable);
+        const stl = computeVendorSettlement({ ...b, assignedVendorId: b.assignedVendorId || activeVendorId });
+        const total = stl.totalFare;
+        const payoutPct = stl.payoutPercent || 85;
+        const vendorPayable = stl.vendorShare;
+        const adminCommission = stl.adminCommission;
         const dAssign = b.driverAssignmentStatus || '';
         let displayStatus = b.bookingStatus || 'Pending';
         if (dAssign === 'Awaiting Vendor Allocation') displayStatus = 'Pending Vendor Driver';
@@ -213,12 +215,17 @@ export function VendorDataProvider({ children }) {
           displayStatus,
           bookingAmount: total,
           vendorPayoutPercent: payoutPct,
-          commissionPercent: 100 - payoutPct,
+          commissionPercent: stl.commissionPercent,
           adminCommission,
           vendorPayable,
-          paidAmount: b.advancePaid || 0,
-          remainingAmount: b.balanceAmount || 0,
-          paymentStatus: b.bookingStatus === 'Completed' ? 'Settled' : 'Pending Settlement',
+          onlinePaidAmount: stl.onlinePaidAmount,
+          cashToCollectByVendor: stl.cashToCollectByVendor,
+          adminOwesVendor: stl.adminOwesVendor,
+          vendorOwesAdmin: stl.vendorOwesAdmin,
+          settlementDirection: stl.settlementDirection,
+          paidAmount: stl.onlinePaidAmount,
+          remainingAmount: stl.cashToCollectByVendor,
+          paymentStatus: stl.settlementStatus,
           bookingStatus: b.bookingStatus,
           tripStatus: b.tripStatus,
           assignedAt: b.createdAt

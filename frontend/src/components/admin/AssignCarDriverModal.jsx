@@ -31,6 +31,7 @@ import { Badge } from '../ui/Badge';
 import { useAdminData } from '../../context/AdminDataContext';
 import { useToast } from '../../context/ToastContext';
 import { getVehiclesForBooking, getDriversForBooking } from '../../utils/assignmentUtils';
+import { getVendorPendingCommission } from '../../utils/vendorSettlement';
 import { getDriverLeaveConflict, formatDateDMY } from '../../utils/dateUtils';
 
 export function AssignCarDriverModal({
@@ -175,6 +176,22 @@ export function AssignCarDriverModal({
   );
   const isSelectedVehicleCompany = Boolean(selectedVehicle && !isSelectedVehicleVendor);
 
+  const activeTargetVendorId =
+    dispatchMode === 'makTaxiVendor'
+      ? selectedVendorPartnerId
+      : isSelectedVehicleVendor
+      ? (selectedVehicle?.vendorId || '')
+      : '';
+
+  const vendorPendingCommission = useMemo(() => {
+    if (!activeTargetVendorId) return { blocked: false, totalDue: 0, pendingBookings: [] };
+    return getVendorPendingCommission(
+      activeTargetVendorId,
+      bookings,
+      safeBooking?.id || safeBooking?.bookingNumber
+    );
+  }, [activeTargetVendorId, bookings, safeBooking]);
+
   // Selected driver object details
   const selectedDriver = drivers.find(
     (d) => d.id === selectedDriverId || d._id === selectedDriverId || d.driverId === selectedDriverId || d.driverBadgeId === selectedDriverId
@@ -212,6 +229,12 @@ export function AssignCarDriverModal({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    if (vendorPendingCommission.blocked) {
+      const refs = vendorPendingCommission.pendingBookings.map((x) => '#' + x.id).join(', ');
+      toast.error(`Cannot assign to this vendor: ₹${vendorPendingCommission.totalDue.toLocaleString('en-IN')} commission from ${refs} is pending settlement to Admin.`);
+      return;
+    }
 
     if (dispatchMode === 'makTaxiVendor') {
       if (!selectedVendorPartnerId) {
@@ -1022,6 +1045,12 @@ export function AssignCarDriverModal({
               </div>
               )}
             </div>
+
+            {vendorPendingCommission.blocked && (
+              <div style={{ backgroundColor: '#FEF2F2', border: '1.5px solid #FCA5A5', borderRadius: '10px', padding: '0.75rem 0.875rem', color: '#991B1B', fontSize: '0.8rem', fontWeight: 700 }}>
+                ⛔ Assignment Blocked: Vendor has ₹{vendorPendingCommission.totalDue.toLocaleString('en-IN')} unsettled commission owed to Admin from booking(s) {vendorPendingCommission.pendingBookings.map((x) => '#' + x.id).join(', ')}. Settle previous commission before assigning the next trip.
+              </div>
+            )}
 
             {/* Financial Ledger & Profit Breakdown */}
             {(() => {

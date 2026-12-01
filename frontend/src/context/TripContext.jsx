@@ -20,6 +20,7 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import { initialBookings } from '../data/bookingsData';
+import { getVendorPendingCommission, computeVendorSettlement } from '../utils/vendorSettlement';
 import { initialDrivers } from '../data/driversData';
 import { initialVehicles } from '../data/fleetData';
 import { initialPayments, initialInvoices, initialExpenses } from '../data/financeData';
@@ -2355,9 +2356,19 @@ export function TripProvider({ children }) {
       return false;
     }
 
-    const totalFare = Number(booking.totalAmount || booking.pricing || booking.totalFare || 0);
+    const pendingCheck = getVendorPendingCommission(vendor.vendorId || vendor.id || veh.vendorId, bookings, booking.id || booking.bookingNumber);
+    if (pendingCheck.blocked) {
+      const refs = pendingCheck.pendingBookings.map((x) => '#' + x.id).join(', ');
+      toast.error(`Cannot assign next trip to ${vendor.companyName || vendor.name}: Pending commission of ₹${pendingCheck.totalDue.toLocaleString('en-IN')} (${refs}) is not settled to Admin.`);
+      return false;
+    }
+
     const vendorPayoutPercent = Number(options.vendorPayoutPercent ?? vendor.contractPayoutPercent ?? 85);
-    const vendorPayableAmount = Math.round(totalFare * (vendorPayoutPercent / 100));
+    const settlement = computeVendorSettlement(
+      { ...booking, assignedVendorId: vendor.vendorId || vendor.id, assignedVehicle: { isVendorVehicle: true, vendorId: vendor.vendorId || vendor.id } },
+      vendorPayoutPercent
+    );
+    const vendorPayableAmount = settlement.vendorShare;
 
     const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     const timelineEntry = {
@@ -2548,7 +2559,11 @@ export function TripProvider({ children }) {
         });
       }
     } catch (err) {
-      console.warn('[TripContext] Server assignVendor sync error:', err.message);
+      console.warn('[TripContext] Server assignVendor sync error:', err?.response?.data?.message || err.message);
+      if (err?.response?.status === 409) {
+        toast.error(err?.response?.data?.message || 'Vendor has unsettled pending commission.');
+        return false;
+      }
     }
 
     // 4. Notify admin & vendor

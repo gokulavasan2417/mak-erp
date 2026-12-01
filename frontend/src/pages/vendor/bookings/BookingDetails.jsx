@@ -132,15 +132,19 @@ export function BookingDetails() {
         <Card>
           <CardHeader title="Commercial Fare & Payment Settlement" subtitle={`B2B breakdown according to ${booking.commissionPercent ?? 15}% platform term`} />
           <CardBody style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-            <div style={{ backgroundColor: '#EEF0FD', padding: '1rem', borderRadius: '12px', border: '1px solid #C7CEFA' }}>
-              <span style={{ fontSize: '0.75rem', color: '#2C3480', fontWeight: 700, textTransform: 'uppercase' }}>
-                Total Net Vendor Payable
+            <div style={{ backgroundColor: booking.vendorOwesAdmin > 0 ? '#FEF2F2' : '#EEF0FD', padding: '1rem', borderRadius: '12px', border: '1px solid ' + (booking.vendorOwesAdmin > 0 ? '#FECACA' : '#C7CEFA') }}>
+              <span style={{ fontSize: '0.75rem', color: booking.vendorOwesAdmin > 0 ? '#991B1B' : '#2C3480', fontWeight: 700, textTransform: 'uppercase' }}>
+                {booking.vendorOwesAdmin > 0
+                  ? 'Commission Payable to Admin'
+                  : booking.adminOwesVendor > 0
+                  ? 'Net Receivable from Admin'
+                  : 'Total Vendor Share'}
               </span>
-              <div style={{ fontSize: '1.85rem', fontWeight: 800, color: '#2C3480' }}>
-                ₹{booking.vendorPayable?.toLocaleString('en-IN')}
+              <div style={{ fontSize: '1.85rem', fontWeight: 800, color: booking.vendorOwesAdmin > 0 ? '#DC2626' : '#2C3480' }}>
+                ₹{(booking.vendorOwesAdmin > 0 ? booking.vendorOwesAdmin : booking.adminOwesVendor > 0 ? booking.adminOwesVendor : booking.vendorPayable || 0).toLocaleString('en-IN')}
               </div>
               <span style={{ fontSize: '0.75rem', color: '#475569' }}>
-                Payment Status: <strong>{booking.paymentStatus}</strong>
+                Settlement Status: <strong>{booking.paymentStatus === 'Settled' ? 'Settled ✓' : 'Pending Settlement'}</strong>
               </span>
             </div>
 
@@ -148,20 +152,24 @@ export function BookingDetails() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', fontSize: '0.85rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.4rem 0', borderBottom: '1px solid #f1f5f9' }}>
                 <span style={{ color: '#64748b' }}>Client Total Booking Fare:</span>
-                <span style={{ fontWeight: 700 }}>₹{booking.bookingAmount?.toLocaleString('en-IN')}</span>
+                <span style={{ fontWeight: 700 }}>₹{(booking.bookingAmount || 0).toLocaleString('en-IN')}</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.4rem 0', borderBottom: '1px solid #f1f5f9' }}>
+                <span style={{ color: '#64748b' }}>Paid Online by Customer (to Admin):</span>
+                <span style={{ fontWeight: 700, color: '#16a34a' }}>₹{(booking.onlinePaidAmount ?? booking.paidAmount ?? 0).toLocaleString('en-IN')}</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.4rem 0', borderBottom: '1px solid #f1f5f9' }}>
+                <span style={{ color: '#64748b' }}>Cash to Collect at Depart (from Customer):</span>
+                <span style={{ fontWeight: 700, color: '#d97706' }}>₹{(booking.cashToCollectByVendor ?? booking.remainingAmount ?? 0).toLocaleString('en-IN')}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.4rem 0', borderBottom: '1px solid #f1f5f9' }}>
                 <span style={{ color: '#64748b' }}>Admin Platform Commission ({booking.commissionPercent ?? 15}%):</span>
-                <span style={{ fontWeight: 700, color: '#dc2626' }}>- ₹{booking.adminCommission?.toLocaleString('en-IN')}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.4rem 0', borderBottom: '1px solid #f1f5f9' }}>
-                <span style={{ color: '#64748b' }}>Amount Disbursed / Paid:</span>
-                <span style={{ fontWeight: 700, color: '#16a34a' }}>₹{booking.paidAmount?.toLocaleString('en-IN')}</span>
+                <span style={{ fontWeight: 700, color: '#dc2626' }}>- ₹{(booking.adminCommission || 0).toLocaleString('en-IN')}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', padding: '0.4rem 0' }}>
-                <span style={{ color: '#64748b', fontWeight: 700 }}>Outstanding Balance Due:</span>
-                <span style={{ fontWeight: 800, color: booking.remainingAmount > 0 ? '#d97706' : '#16a34a' }}>
-                  ₹{booking.remainingAmount?.toLocaleString('en-IN')}
+                <span style={{ color: '#64748b', fontWeight: 700 }}>Your Eligible Share ({booking.vendorPayoutPercent ?? 85}%):</span>
+                <span style={{ fontWeight: 800, color: '#0f172a' }}>
+                  ₹{(booking.vendorPayable || 0).toLocaleString('en-IN')}
                 </span>
               </div>
             </div>

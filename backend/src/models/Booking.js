@@ -88,13 +88,22 @@ const bookingSchema = new mongoose.Schema(
     nightStayAddedByDriver: { type: Boolean, default: false },
     vendorPayoutPercent: { type: Number, default: null },
     vendorPayableAmount: { type: Number, default: 0 },
+    vendorCommissionAmount: { type: Number, default: 0 },
+    onlinePaidAmount: { type: Number, default: 0 },
+    cashToCollectByVendor: { type: Number, default: 0 },
+    vendorOwesAdmin: { type: Number, default: 0 },
+    adminOwesVendor: { type: Number, default: 0 },
+    vendorSettlementDirection: { type: String, default: 'NONE' },
+    vendorSettlementStatus: { type: String, default: 'Pending' },
+    vendorSettledAt: { type: Date, default: null },
+    vendorSettlementRef: { type: String, default: '' },
     assignedVendorId: { type: String, default: '' },
     assignedVendorName: { type: String, default: '' },
     assignedVendor: { type: mongoose.Schema.Types.Mixed, default: null },
     vendorAppAssignmentStatus: {
       type: String,
       default: 'None',
-      enum: ['None', 'Dispatched to App', 'Awaiting Driver Allocation', 'Allocated by Vendor', 'Rejected by Vendor']
+      enum: ['None', 'Dispatched to App', 'Awaiting Driver Allocation', 'Allocated by Vendor', 'Vendor Confirmed - Awaiting Admin', 'Confirmed by Admin', 'Rejected by Vendor']
     },
     makTaxiDispatchStatus: {
       type: String,
@@ -108,12 +117,12 @@ const bookingSchema = new mongoose.Schema(
     driverAssignmentStatus: {
       type: String,
       default: 'Unassigned',
-      enum: ['Unassigned', 'Pending', 'Assigned', 'Awaiting Vendor Allocation', 'Allocated by Vendor', 'Accepted', 'Declined', 'Rejected', 'Reassignment Required', 'Completed']
+      enum: ['Unassigned', 'Pending', 'Assigned', 'Awaiting Vendor Allocation', 'Allocated by Vendor', 'Pending Admin Confirmation', 'Accepted', 'Declined', 'Rejected', 'Reassignment Required', 'Completed']
     },
     tripStatus: {
       type: String,
       default: 'Upcoming',
-      enum: ['Upcoming', 'Draft', 'Confirmed', 'Dispatched', 'Dispatched to Vendor', 'Driver Assigned', 'Awaiting Driver Acceptance', 'Driver Accepted', 'Arrived at Pickup', 'Trip Started', 'In Progress', 'In Transit', 'Driver Declined', 'Trip Completed', 'Completed', 'Cancelled']
+      enum: ['Upcoming', 'Draft', 'Confirmed', 'Dispatched', 'Dispatched to Vendor', 'Driver Assigned', 'Awaiting Driver Acceptance', 'Awaiting Admin Confirmation', 'Driver Accepted', 'Arrived at Pickup', 'Trip Started', 'In Progress', 'In Transit', 'Driver Declined', 'Trip Completed', 'Completed', 'Cancelled']
     },
     startOdometer: { type: Number, default: 0 },
     endOdometer: { type: Number, default: 0 },
