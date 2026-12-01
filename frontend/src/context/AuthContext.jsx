@@ -363,6 +363,19 @@ export function AuthProvider({ children }) {
     toast.info('You have been signed out safely.');
   };
 
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      setCurrentUser(null);
+      try {
+        localStorage.removeItem('mak_erp_auth_token');
+        localStorage.removeItem('mak_erp_auth_user');
+        localStorage.removeItem('mak_erp_active_portal');
+      } catch {}
+    };
+    window.addEventListener('mak-auth-unauthorized', handleUnauthorized);
+    return () => window.removeEventListener('mak-auth-unauthorized', handleUnauthorized);
+  }, []);
+
   /**
    * Update current user profile fields (name, email, phone, avatar, designation, company, etc.)
    * Persists to MongoDB Atlas, localStorage and immediately notifies Topbar & Sidebar

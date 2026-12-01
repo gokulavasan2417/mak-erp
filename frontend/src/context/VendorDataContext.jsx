@@ -30,9 +30,13 @@ export function VendorDataProvider({ children }) {
   const tripCtx = useTripContext();
   const { currentUser } = useAuth();
 
-  // Active authenticated vendor ID (strictly isolated per logged-in vendor)
-  const activeVendorId = currentUser?.vendorId || currentUser?.id || (currentUser?.email?.includes('royal') ? 'VND-002' : 'VND-001');
-  const isDemoApexVendor = activeVendorId === 'VND-001' || currentUser?.email?.toLowerCase() === 'vendor@apexfleet.in';
+  // Active authenticated vendor ID (strictly isolated per logged-in vendor; never default non-demo vendors to VND-001)
+  const isDemoEmail = ['vendor@apexfleet.in', 'vendor@maktours.com'].includes(String(currentUser?.email || '').toLowerCase().trim());
+  const activeVendorId =
+    currentUser?.vendorId ||
+    currentUser?.id ||
+    (currentUser?.email?.includes('royal') ? 'VND-002' : isDemoEmail ? 'VND-001' : 'UNBOUND_VENDOR');
+  const isDemoApexVendor = activeVendorId === 'VND-001' || isDemoEmail;
 
   const buildProfileFromUser = (user, vId) => {
     if (isDemoApexVendor && !user?.companyName && !user?.company) {
@@ -462,12 +466,18 @@ export function VendorDataProvider({ children }) {
   };
 
   const deleteDriver = async (id) => {
+    let ok = true;
     if (tripCtx && tripCtx.deleteDriver) {
-      await tripCtx.deleteDriver(id);
+      ok = await tripCtx.deleteDriver(id);
     }
-    setLocalDrivers((prev) => prev.filter((d) => d.id !== id));
-    logActivity('Driver Removed', `Removed driver #${id}`);
-    toast.success('Driver record archived');
+    if (ok !== false) {
+      setLocalDrivers((prev) =>
+        prev.filter((d) => d.id !== id && d._id !== id && d.driverBadgeId !== id && d.vendorDriverMongoId !== id)
+      );
+      logActivity('Driver Removed', `Removed driver #${id}`);
+      toast.success('Driver record removed');
+    }
+    return ok;
   };
 
   const acceptBookingRequest = async (requestId, vehicleId, driverId) => {

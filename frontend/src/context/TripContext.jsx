@@ -4819,15 +4819,26 @@ export function TripProvider({ children }) {
   }, [toast]);
 
   const deleteDriver = useCallback(async (id) => {
-    setDrivers((prev) => prev.filter((d) => d.id !== id));
-    if (driverService?.delete) {
-      try {
-        await driverService.delete(id);
-      } catch (err) {
-        console.warn('Driver delete backend sync error:', err.message);
+    try {
+      if (driverService?.delete) {
+        try {
+          await driverService.delete(id);
+        } catch (apiErr) {
+          if (apiErr?.status !== 404) throw apiErr;
+        }
       }
+      setDrivers((prev) => {
+        const next = prev.filter((d) => d.id !== id && d._id !== id && d.driverBadgeId !== id && d.vendorDriverMongoId !== id);
+        saveStoredJson(STORAGE_KEYS.DRIVERS, next);
+        return next;
+      });
+      toast.info('Driver record removed');
+      return true;
+    } catch (err) {
+      console.error('Driver delete error:', err);
+      toast.error(err?.message || 'Failed to delete driver from database');
+      return false;
     }
-    toast.info(`Driver record removed`);
   }, [toast]);
 
   // --- 11. FINANCIAL METRICS (Strict Formulations from Prompt) ---

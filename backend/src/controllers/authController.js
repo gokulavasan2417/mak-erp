@@ -195,16 +195,16 @@ export const authController = {
       if (user && (user.role === 'vendor' || user.portal === 'vendor')) {
         user.role = 'vendor';
         user.portal = 'vendor';
-        user.vendorId = user.vendorId || 'VND-001';
+        const isDemoVnd = DEMO_EMAILS.has(cleanEmail);
+        if (isDemoVnd) {
+          user.vendorId = user.vendorId || 'VND-001';
+        }
 
-        let linkedVendor = await Vendor.findOne({
-          $or: [
-            { vendorId: user.vendorId },
-            { email: cleanEmail }
-          ]
-        }).lean();
+        const vendorOrClauses = [{ email: cleanEmail }];
+        if (user.vendorId) vendorOrClauses.push({ vendorId: user.vendorId }, { id: user.vendorId });
+        let linkedVendor = await Vendor.findOne({ $or: vendorOrClauses }).lean();
 
-        if (!linkedVendor) {
+        if (!linkedVendor && isDemoVnd) {
           const newVnd = await Vendor.create({
             vendorId: user.vendorId,
             id: user.vendorId,
@@ -219,6 +219,13 @@ export const authController = {
             status: user.status || 'Active'
           });
           linkedVendor = newVnd.toObject();
+        }
+
+        if (!linkedVendor && !isDemoVnd) {
+          return res.status(401).json({
+            status: 'error',
+            message: 'Vendor account has been removed or is not registered.'
+          });
         }
 
         if (linkedVendor) {

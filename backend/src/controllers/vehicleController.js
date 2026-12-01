@@ -470,10 +470,35 @@ export const vehicleController = {
         const vVendorName = String(vehicle.vendorName || '').trim().toLowerCase();
         const vOwnership = String(vehicle.ownership || '').trim().toLowerCase();
 
+        // Also look up caller's Vendor doc so all vendor IDs/names match reliably
+        const callerVen = req.user?.email || req.user?.vendorId
+          ? await Vendor.findOne({
+              $or: [
+                ...(req.user?.vendorId ? [{ vendorId: req.user.vendorId }, { id: req.user.vendorId }] : []),
+                ...(req.user?.email ? [{ email: String(req.user.email).toLowerCase().trim() }] : [])
+              ]
+            }).lean()
+          : null;
+        const callerIds = new Set(
+          [
+            cleanVendorId,
+            req.user?.vendorId,
+            req.user?.id,
+            callerVen?.vendorId,
+            callerVen?.id,
+            callerVen?._id?.toString(),
+            callerVen?.externalVendorId
+          ]
+            .filter(Boolean)
+            .map((x) => String(x).trim().toUpperCase())
+        );
+
         // 1. Direct match on vendorId or vendorCode
         let isOwner = Boolean(
-          (vVendorId && (vVendorId === cleanVendorId || cleanVendorId.includes(vVendorId) || vVendorId.includes(cleanVendorId))) ||
-          (vVendorCode && (vVendorCode === cleanVendorId || cleanVendorId.includes(vVendorCode) || vVendorCode.includes(cleanVendorId)))
+          (vVendorId && callerIds.has(vVendorId)) ||
+          (vVendorCode && callerIds.has(vVendorCode)) ||
+          (callerVen?.companyName && vVendorName && vVendorName === String(callerVen.companyName).trim().toLowerCase()) ||
+          (callerVen?.name && vVendorName && vVendorName === String(callerVen.name).trim().toLowerCase())
         );
 
         // 2. Canonical alias match for primary attached vendor (VND-001 / VND-101 / MAK-VND-001 / USR-VND-01 / VEH-023)

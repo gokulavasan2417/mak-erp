@@ -21,7 +21,8 @@ import {
   ArrowRight,
   MoreVertical,
   CheckCircle2,
-  X
+  X,
+  Trash2
 } from 'lucide-react';
 import { Card, CardHeader, CardBody } from '../../../components/ui/Card';
 import { Button } from '../../../components/ui/Button';
@@ -33,7 +34,22 @@ import { VendorNavTabs, VENDOR_VEHICLE_TABS } from '../../../components/vendor/V
 
 export function VehicleList() {
   const navigate = useNavigate();
-  const { vehicles, setVehicleMaintenance } = useVendorData();
+  const { vehicles, setVehicleMaintenance, deleteVehicle } = useVendorData();
+  const [deleteModalVehicle, setDeleteModalVehicle] = useState(null);
+  const [isDeletingVehicle, setIsDeletingVehicle] = useState(false);
+
+  const handleConfirmDeleteVehicle = async () => {
+    if (!deleteModalVehicle || isDeletingVehicle) return;
+    setIsDeletingVehicle(true);
+    try {
+      const ok = await deleteVehicle(deleteModalVehicle.id || deleteModalVehicle._id || deleteModalVehicle.regNo);
+      if (ok !== false) {
+        setDeleteModalVehicle(null);
+      }
+    } finally {
+      setIsDeletingVehicle(false);
+    }
+  };
 
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All Categories');
@@ -444,6 +460,16 @@ export function VehicleList() {
                         >
                           <Wrench size={14} />
                         </Button>
+
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setDeleteModalVehicle(veh)}
+                          title="Delete vehicle"
+                          style={{ color: '#dc2626', borderColor: '#fecaca' }}
+                        >
+                          <Trash2 size={14} />
+                        </Button>
                       </div>
                     </div>
                   </div>
@@ -518,6 +544,9 @@ export function VehicleList() {
                         <Button size="sm" variant="ghost" onClick={() => setMaintenanceModalVehicle(v)}>
                           <Wrench size={15} color={v.status === 'Maintenance' ? '#16a34a' : '#d97706'} />
                         </Button>
+                        <Button size="sm" variant="ghost" onClick={() => setDeleteModalVehicle(v)} title="Delete vehicle">
+                          <Trash2 size={15} color="#dc2626" />
+                        </Button>
                       </div>
                     </td>
                   </tr>
@@ -573,6 +602,32 @@ export function VehicleList() {
             </div>
           )}
         </div>
+      </Modal>
+
+      {/* Delete Vehicle Confirmation Modal */}
+      <Modal
+        isOpen={Boolean(deleteModalVehicle)}
+        onClose={() => !isDeletingVehicle && setDeleteModalVehicle(null)}
+        title="Delete Vehicle from Fleet"
+        footer={
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', width: '100%' }}>
+            <Button variant="outline" onClick={() => setDeleteModalVehicle(null)} disabled={isDeletingVehicle}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              style={{ backgroundColor: '#dc2626', borderColor: '#dc2626', color: '#ffffff' }}
+              onClick={handleConfirmDeleteVehicle}
+              disabled={isDeletingVehicle}
+            >
+              {isDeletingVehicle ? 'Deleting...' : 'Confirm Delete'}
+            </Button>
+          </div>
+        }
+      >
+        <p style={{ fontSize: '0.875rem', color: '#475569', margin: 0 }}>
+          Are you sure you want to permanently remove <strong>{deleteModalVehicle?.brand} {deleteModalVehicle?.model} ({deleteModalVehicle?.regNo})</strong> from your fleet?
+        </p>
       </Modal>
     </div>
   );
