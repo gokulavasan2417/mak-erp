@@ -950,26 +950,52 @@ export function FleetList() {
                                 <Truck size={17} />
                               </div>
                               <div style={{ minWidth: 0 }}>
-                                <div style={{ fontSize: '0.6875rem', color: '#92400e', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                                  Belongs to Vendor Partner
-                                </div>
-                                <div
-                                  style={{
-                                    fontSize: '0.8125rem',
-                                    fontWeight: 800,
-                                    color: '#78350f',
-                                    overflow: 'hidden',
-                                    textOverflow: 'ellipsis',
-                                    whiteSpace: 'nowrap'
-                                  }}
-                                  title={v.vendorName || 'Apex Fleet Solutions Pvt Ltd'}
-                                >
-                                  {v.vendorName || 'Apex Fleet Solutions Pvt Ltd'}
-                                </div>
-                                <div style={{ fontSize: '0.7rem', color: '#b45309', fontWeight: 600 }}>
-                                  Code: <span style={{ fontFamily: 'monospace' }}>{v.vendorCode || 'MAK-VND-001'}</span>
-                                  {v.vendorContact && ` • ${v.vendorContact}`}
-                                </div>
+                                {(() => {
+                                  const matchedVendor = (vendors || []).find(
+                                    (vn) =>
+                                      vn &&
+                                      ((v.vendorId && (vn.vendorId === v.vendorId || vn.id === v.vendorId || vn._id === v.vendorId)) ||
+                                        (v.vendorCode && (vn.vendorCode === v.vendorCode || vn.vendorId === v.vendorCode)) ||
+                                        (v.vendorContact && vn.phone && vn.phone === v.vendorContact))
+                                  );
+                                  const vName =
+                                    matchedVendor?.businessName ||
+                                    matchedVendor?.companyName ||
+                                    matchedVendor?.name ||
+                                    (v.vendorName && v.vendorName !== 'MAK Tours & Travels' ? v.vendorName : 'Partner Vendor');
+                                  const vOwner = matchedVendor?.contactPerson || matchedVendor?.ownerName || v.vendorOwnerName || '';
+                                  const vCode = matchedVendor?.vendorCode || matchedVendor?.vendorId || matchedVendor?.id || v.vendorCode || v.vendorId || 'VND';
+                                  const vPhone = matchedVendor?.phone || v.vendorContact || '';
+                                  return (
+                                    <>
+                                      <div style={{ fontSize: '0.6875rem', color: '#92400e', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                                        Belongs to Vendor Partner
+                                      </div>
+                                      <div
+                                        style={{
+                                          fontSize: '0.8125rem',
+                                          fontWeight: 800,
+                                          color: '#78350f',
+                                          overflow: 'hidden',
+                                          textOverflow: 'ellipsis',
+                                          whiteSpace: 'nowrap'
+                                        }}
+                                        title={vName}
+                                      >
+                                        {vName}
+                                      </div>
+                                      {vOwner && vOwner.toLowerCase() !== vName.toLowerCase() && (
+                                        <div style={{ fontSize: '0.68rem', color: '#92400e', fontWeight: 600 }}>
+                                          Owner: {vOwner}
+                                        </div>
+                                      )}
+                                      <div style={{ fontSize: '0.7rem', color: '#b45309', fontWeight: 600 }}>
+                                        Code: <span style={{ fontFamily: 'monospace' }}>{vCode}</span>
+                                        {vPhone && ` • ${vPhone}`}
+                                      </div>
+                                    </>
+                                  );
+                                })()}
                               </div>
                             </div>
 

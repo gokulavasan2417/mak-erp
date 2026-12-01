@@ -46,7 +46,18 @@ export const vehicleController = {
       if (category && category !== 'All') query.category = category;
       if (ownership && ownership !== 'All') query.ownership = ownership;
 
-      const list = await Vehicle.find(query).sort({ createdAt: -1 }).lean();
+      const [list, vendorsList] = await Promise.all([
+        Vehicle.find(query).sort({ createdAt: -1 }).lean(),
+        Vendor.find(req.isSuperAdmin && !req.tenantId ? {} : buildTenantQuery(req.tenantId || req.user?.tenantId || 'mak-tours')).lean()
+      ]);
+
+      const vendorMap = new Map();
+      vendorsList.forEach((vn) => {
+        if (vn.vendorId) vendorMap.set(String(vn.vendorId).trim().toUpperCase(), vn);
+        if (vn.id) vendorMap.set(String(vn.id).trim().toUpperCase(), vn);
+        if (vn._id) vendorMap.set(String(vn._id).trim().toUpperCase(), vn);
+        if (vn.phone) vendorMap.set(String(vn.phone).replace(/\D/g, '').slice(-10), vn);
+      });
       
       // Standardize output to include all canonical vehicle properties
       const formatted = list.map((v) => {
@@ -114,11 +125,33 @@ export const vehicleController = {
               : v.status || 'Available',
           ownership: isVendor ? 'Vendor Attached' : (v.ownership || 'MAK Owned'),
           ownershipType: isVendor ? 'Vendor Owned' : (v.ownershipType || 'Company Owned'),
-          vendorId: v.vendorId || (isVendor ? 'VND-101' : ''),
-          vendorName: v.vendorName || (isVendor ? 'Apex Fleet Solutions Pvt Ltd' : ''),
-          vendorCode: v.vendorCode || (isVendor ? 'MAK-VND-001' : ''),
-          vendorContact: v.vendorContact || '',
-          vendorCity: v.vendorCity || 'Chennai'
+          ...(() => {
+            if (!isVendor) {
+              return {
+                vendorId: v.vendorId || '',
+                vendorName: v.vendorName || '',
+                vendorCode: v.vendorCode || '',
+                vendorContact: v.vendorContact || '',
+                vendorCity: v.vendorCity || 'Chennai'
+              };
+            }
+            const cleanContact = String(v.vendorContact || '').replace(/\D/g, '').slice(-10);
+            const matchedVen =
+              (v.vendorId && vendorMap.get(String(v.vendorId).trim().toUpperCase())) ||
+              (v.vendorCode && vendorMap.get(String(v.vendorCode).trim().toUpperCase())) ||
+              (cleanContact && vendorMap.get(cleanContact)) ||
+              null;
+            const safeStoredName = v.vendorName && v.vendorName !== 'MAK Tours & Travels' ? v.vendorName : '';
+            return {
+              vendorId: matchedVen?.vendorId || matchedVen?.id || v.vendorId || 'VND-101',
+              vendorName: matchedVen?.companyName || matchedVen?.name || safeStoredName || 'Apex Fleet Solutions Pvt Ltd',
+              vendorOwnerName: matchedVen?.contactPerson || matchedVen?.ownerName || matchedVen?.name || '',
+              vendorCode: matchedVen?.vendorCode || matchedVen?.vendorId || matchedVen?.id || v.vendorCode || v.vendorId || 'MAK-VND-001',
+              vendorContact: matchedVen?.phone || v.vendorContact || '',
+              vendorEmail: matchedVen?.email || '',
+              vendorCity: matchedVen?.city || v.vendorCity || 'Chennai'
+            };
+          })()
         };
       });
 
