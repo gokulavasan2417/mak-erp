@@ -21,6 +21,7 @@ import { useAuth } from '../hooks/useAuth';
 import { loadStoredJson, saveStoredJson } from '../utils/storage';
 import { generateId } from '../utils/idGenerator';
 import { vehicleService } from '../services/vehicleService';
+import { driverService } from '../services/driverService';
 
 export const VendorDataContext = createContext();
 
@@ -100,13 +101,23 @@ export function VendorDataProvider({ children }) {
     });
   }, [tripCtx?.vehicles, activeVendorId]);
 
-  // 2. Shared Drivers
+  // 2. Shared Drivers (Vendor-scoped, synced from MongoDB `drivers` + `vendordrivers`)
   const drivers = useMemo(() => {
     if (!tripCtx || !tripCtx.drivers) return localDrivers;
-    const vendorDrivers = tripCtx.drivers.filter((d) => d.vendorId === activeVendorId || d.company === profile.businessName);
+    const cleanActiveId = String(activeVendorId || '').toUpperCase();
+    const vendorDrivers = tripCtx.drivers.filter((d) => {
+      if (d.isDeleted === true || d.status === 'Inactive') return false;
+      const dVendorId = String(d.vendorId || '').toUpperCase();
+      const dVendorObjId = String(d.vendorObjectId || '').toUpperCase();
+      return (
+        (cleanActiveId && (dVendorId === cleanActiveId || dVendorObjId === cleanActiveId)) ||
+        (cleanActiveId === 'VND-001' && (dVendorId === 'VND-101' || dVendorId === 'VND-001')) ||
+        (profile.businessName && (d.company === profile.businessName || d.vendorName === profile.businessName))
+      );
+    });
     if (vendorDrivers.length > 0) return vendorDrivers;
     return localDrivers;
-  }, [tripCtx, activeVendorId, profile.businessName, localDrivers]);
+  }, [tripCtx?.drivers, activeVendorId, profile.businessName, localDrivers]);
 
   // 3. Shared Bookings & Trips
   const bookings = useMemo(() => {
@@ -335,41 +346,73 @@ export function VendorDataProvider({ children }) {
     toast.success(`Vehicle status updated to ${newStatus}`);
   };
 
-  const addDriver = (driverData) => {
+  const addDriver = async (driverData) => {
     const newId = generateId('DRV', { useYear: false });
+    const cleanMobile = String(driverData.mobile || driverData.phone || '').replace(/\D/g, '').slice(-10);
+    const vendorDisplayName = profile.businessName || profile.companyName || currentUser?.name || 'Partner Vendor';
+
     const newDriver = {
       id: newId,
-      vendorId: activeVendorId,
-      status: 'Active',
-      dutyStatus: 'Available',
+      vendorId: profile.vendorId || activeVendorId || 'VND-001',
+      vendorName: vendorDisplayName,
+      company: vendorDisplayName,
+      ownership: 'Vendor Attached',
+      status: driverData.status || 'Available',
+      dutyStatus: driverData.status === 'On Leave' ? 'Leave' : 'Available',
       rating: 5.0,
       tripsCompleted: 0,
-      ...driverData
+      ...driverData,
+      name: (driverData.name || driverData.fullName || '').trim(),
+      fullName: (driverData.fullName || driverData.name || '').trim(),
+      phone: driverData.phone || cleanMobile,
+      mobile: cleanMobile || driverData.mobile || driverData.phone,
+      altPhone: driverData.altPhone || driverData.alternateMobile || '',
+      alternateMobile: driverData.alternateMobile || driverData.altPhone || '',
+      documents: {
+        drivingLicenseUrl: driverData.licensePhotoUrl || ''
+      }
     };
 
+    try {
+      const res = await driverService.create(newDriver);
+      if (res?.data) {
+        Object.assign(newDriver, res.data);
+      }
+    } catch (err) {
+      console.error('Failed to save vendor driver to database:', err);
+      toast.error(err?.response?.data?.message || err?.message || 'Failed to save driver to database. Please try again.');
+      return null;
+    }
+
     if (tripCtx && tripCtx.addDriver) {
-      tripCtx.addDriver(newDriver);
+      await tripCtx.addDriver(newDriver, { skipBackendSync: true });
     }
     setLocalDrivers((prev) => [newDriver, ...prev]);
-    logActivity('Driver Added', `Driver ${newDriver.name} onboarded`);
-    toast.success('Driver profile enrolled into roster');
+    logActivity('Driver Added', `Driver ${newDriver.name} onboarded & synced to Vendor App`);
+    toast.success('Driver saved & synced with Vendor App!');
     return newDriver;
   };
 
-  const updateDriver = (id, updatedData) => {
+  const updateDriver = async (id, updatedData) => {
+    const payload = {
+      ...updatedData,
+      altPhone: updatedData.altPhone ?? updatedData.alternateMobile ?? '',
+      alternateMobile: updatedData.alternateMobile ?? updatedData.altPhone ?? '',
+      mobile: updatedData.mobile || (updatedData.phone ? String(updatedData.phone).replace(/\D/g, '').slice(-10) : undefined)
+    };
     if (tripCtx && tripCtx.updateDriver) {
-      tripCtx.updateDriver(id, updatedData);
+      tripCtx.updateDriver(id, payload);
     }
     setLocalDrivers((prev) =>
-      prev.map((d) => (d.id === id ? { ...d, ...updatedData } : d))
+      prev.map((d) => (d.id === id ? { ...d, ...payload } : d))
     );
     logActivity('Driver Updated', `Updated profile for #${id}`);
     toast.success('Driver details updated');
   };
 
-  const deleteDriver = (id) => {
+  const deleteDriver = async (id) => {
     if (tripCtx && tripCtx.deleteDriver) {
-      tripCtx.deleteDriver(id);
+      await tripCtx.deleteDriver(id);
     }
     setLocalDrivers((prev) => prev.filter((d) => d.id !== id));
     logActivity('Driver Removed', `Removed driver #${id}`);

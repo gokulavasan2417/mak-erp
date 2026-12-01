@@ -77,7 +77,17 @@ const driverSchema = new mongoose.Schema(
     totalTripsCompleted: { type: Number, default: 0 },
     totalEarnings: { type: Number, default: 0 },
     avatar: { type: String, default: '' },
-    status: { type: String, default: 'Active', enum: ['Active', 'Pending Verification', 'Suspended', 'Inactive'] }
+    photoUrl: { type: String, default: '' },
+    licensePhotoUrl: { type: String, default: '' },
+    alternateMobile: { type: String, default: '' },
+    idProofNumber: { type: String, default: '' },
+    licenseType: { type: String, default: '' },
+    vendorId: { type: String, default: '', index: true },
+    vendorObjectId: { type: mongoose.Schema.Types.ObjectId, ref: 'Vendor', default: null },
+    vendorName: { type: String, default: '' },
+    ownership: { type: String, default: 'MAK Owned', enum: ['MAK Owned', 'Company Owned', 'Vendor Attached', 'Vendor Owned'] },
+    vendorDriverMongoId: { type: String, default: '', index: true },
+    status: { type: String, default: 'Active', enum: ['Active', 'Available', 'Assigned', 'On Trip', 'On Leave', 'Pending Verification', 'Suspended', 'Inactive'] }
   },
   {
     timestamps: true,

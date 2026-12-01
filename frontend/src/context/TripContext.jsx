@@ -4749,8 +4749,8 @@ export function TripProvider({ children }) {
   }, [toast]);
 
   // Driver Fleet CRUD
-  const addDriver = useCallback(async (drv) => {
-    const newId = generateId('DRV', { useYear: false });
+  const addDriver = useCallback(async (drv, options = {}) => {
+    const newId = drv.id || generateId('DRV', { useYear: false });
     const payload = {
       ...drv,
       id: newId,
@@ -4763,13 +4763,16 @@ export function TripProvider({ children }) {
       rating: 5.0,
       tripsCompleted: 0,
       totalTripsCompleted: 0,
-      documents: [{ name: 'Commercial License', status: 'Submitted', expiry: drv.licenseExpiry }]
+      documents: drv.documents && !Array.isArray(drv.documents) ? drv.documents : { drivingLicenseUrl: drv.licensePhotoUrl || '' }
     };
 
-    setDrivers((prev) => [payload, ...prev]);
+    setDrivers((prev) => {
+      const exists = prev.some((d) => d.id === payload.id);
+      return exists ? prev.map((d) => (d.id === payload.id ? { ...d, ...payload } : d)) : [payload, ...prev];
+    });
 
-    try {
-      if (driverService?.create) {
+    if (!options?.skipBackendSync && driverService?.create) {
+      try {
         const res = await driverService.create(payload);
         if (res?.data) {
           const saved = { ...payload, ...res.data, id: res.data.id || res.data.driverBadgeId || payload.id };
@@ -4777,12 +4780,14 @@ export function TripProvider({ children }) {
           toast.success(`Driver ${drv.name || drv.fullName} enrolled successfully in database!`);
           return saved;
         }
+      } catch (err) {
+        console.warn('Driver creation backend sync error:', err.message);
       }
-    } catch (err) {
-      console.warn('Driver creation backend sync error:', err.message);
     }
 
-    toast.success(`Driver ${drv.name} enrolled successfully!`);
+    if (!options?.skipBackendSync) {
+      toast.success(`Driver ${drv.name || drv.fullName} enrolled successfully!`);
+    }
     return payload;
   }, [toast]);
 

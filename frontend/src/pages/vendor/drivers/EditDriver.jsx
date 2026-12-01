@@ -18,29 +18,38 @@ export function EditDriver() {
   const driver = drivers.find((d) => d.id === id) || drivers[0];
 
   const [name, setName] = useState(driver?.name || '');
-  const [phone, setPhone] = useState(driver?.phone || '');
-  const [altPhone, setAltPhone] = useState(driver?.altPhone || '');
+  const [phone, setPhone] = useState(driver?.phone || driver?.mobile || '');
+  const [altPhone, setAltPhone] = useState(driver?.altPhone || driver?.alternateMobile || '');
   const [email, setEmail] = useState(driver?.email || '');
   const [licenseNumber, setLicenseNumber] = useState(driver?.licenseNumber || '');
   const [licenseExpiry, setLicenseExpiry] = useState(driver?.licenseExpiry || '2028-12-31');
   const [licenseType, setLicenseType] = useState(driver?.licenseType || 'Commercial Transport');
+  const [idProofNumber, setIdProofNumber] = useState(driver?.idProofNumber || '');
+  const [photoUrl, setPhotoUrl] = useState(driver?.photoUrl || driver?.avatar || '');
+  const [licensePhotoUrl, setLicensePhotoUrl] = useState(driver?.licensePhotoUrl || '');
   const [assignedVehicleId, setAssignedVehicleId] = useState(driver?.assignedVehicleId || '');
   const [emergencyContact, setEmergencyContact] = useState(driver?.emergencyContact || '');
   const [address, setAddress] = useState(driver?.address || '');
   const [status, setStatus] = useState(driver?.status || 'Available');
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const assignedVeh = vehicles.find((v) => v.id === assignedVehicleId);
+    const cleanMobile = phone.replace(/\D/g, '').slice(-10);
 
-    updateDriver(driver.id, {
-      name,
-      phone,
-      altPhone,
+    await updateDriver(driver.id, {
+      name: name.trim(),
+      phone: cleanMobile || phone.trim(),
+      mobile: cleanMobile || phone.trim(),
+      altPhone: altPhone.trim(),
+      alternateMobile: altPhone.trim(),
       email,
-      licenseNumber: licenseNumber.toUpperCase(),
+      licenseNumber: licenseNumber.trim().toUpperCase(),
       licenseExpiry,
       licenseType,
+      idProofNumber: idProofNumber.trim(),
+      photoUrl: photoUrl.trim(),
+      licensePhotoUrl: licensePhotoUrl.trim(),
       assignedVehicleId,
       assignedVehicleReg: assignedVeh ? `${assignedVeh.regNo} (${assignedVeh.brand} ${assignedVeh.model})` : 'Unassigned',
       emergencyContact,
@@ -181,6 +190,56 @@ export function EditDriver() {
                   </option>
                 ))}
               </select>
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem' }}>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#334155', marginBottom: '0.35rem' }}>
+                Alternate Contact Number
+              </label>
+              <input
+                type="text"
+                value={altPhone}
+                onChange={(e) => setAltPhone(e.target.value)}
+                style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem' }}
+              />
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#334155', marginBottom: '0.35rem' }}>
+                Identity Proof Number (Aadhaar / Voter ID)
+              </label>
+              <input
+                type="text"
+                value={idProofNumber}
+                onChange={(e) => setIdProofNumber(e.target.value)}
+                style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem' }}
+              />
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#334155', marginBottom: '0.35rem' }}>
+                Driver Photo URL
+              </label>
+              <input
+                type="text"
+                value={photoUrl}
+                onChange={(e) => setPhotoUrl(e.target.value)}
+                style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem' }}
+              />
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#334155', marginBottom: '0.35rem' }}>
+                Driving License Photo URL
+              </label>
+              <input
+                type="text"
+                value={licensePhotoUrl}
+                onChange={(e) => setLicensePhotoUrl(e.target.value)}
+                style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem' }}
+              />
             </div>
           </div>
         </CardBody>

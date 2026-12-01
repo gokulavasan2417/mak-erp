@@ -24,36 +24,68 @@ export function AddDriver() {
   const [licenseNumber, setLicenseNumber] = useState('');
   const [licenseExpiry, setLicenseExpiry] = useState('2028-12-31');
   const [licenseType, setLicenseType] = useState('Commercial Transport (HMV/LMV)');
+  const [idProofNumber, setIdProofNumber] = useState('');
+  const [photoUrl, setPhotoUrl] = useState('');
+  const [licensePhotoUrl, setLicensePhotoUrl] = useState('');
   const [assignedVehicleId, setAssignedVehicleId] = useState('');
   const [emergencyContact, setEmergencyContact] = useState('');
   const [address, setAddress] = useState('');
   const [status, setStatus] = useState('Available');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSubmit = (e) => {
+  const handleImageUpload = (e, setter) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 3 * 1024 * 1024) {
+      alert('Image size must be under 3MB.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onloadend = () => setter(String(reader.result || ''));
+    reader.readAsDataURL(file);
+  };
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!name || !phone || !licenseNumber) {
-      alert('Please fill in Driver Name, Phone Number, and License Number');
+    if (!name.trim() || !phone.trim() || !licenseNumber.trim()) {
+      alert('Please fill in Driver Full Name, Mobile Number, and Driving License Number');
+      return;
+    }
+
+    const cleanMobile = phone.replace(/\D/g, '').slice(-10);
+    if (cleanMobile.length !== 10) {
+      alert('Please enter a valid 10-digit mobile number.');
       return;
     }
 
     const assignedVeh = vehicles.find((v) => v.id === assignedVehicleId);
-
-    addDriver({
-      name,
-      phone,
-      altPhone,
-      email: email || `${name.toLowerCase().replace(/\s+/g, '.')}@apexfleet.in`,
-      licenseNumber: licenseNumber.toUpperCase(),
-      licenseExpiry,
-      licenseType,
-      assignedVehicleId,
-      assignedVehicleReg: assignedVeh ? `${assignedVeh.regNo} (${assignedVeh.brand} ${assignedVeh.model})` : 'Unassigned',
-      emergencyContact,
-      address,
-      status
-    });
-
-    navigate('/vendor/drivers');
+    setIsSubmitting(true);
+    try {
+      const created = await addDriver({
+        name: name.trim(),
+        phone: cleanMobile,
+        mobile: cleanMobile,
+        altPhone: altPhone.trim(),
+        alternateMobile: altPhone.trim(),
+        email: email || `${name.trim().toLowerCase().replace(/\s+/g, '.')}@vendorfleet.in`,
+        licenseNumber: licenseNumber.trim().toUpperCase(),
+        licenseExpiry,
+        licenseType,
+        idProofNumber: idProofNumber.trim(),
+        photoUrl: photoUrl.trim(),
+        licensePhotoUrl: licensePhotoUrl.trim(),
+        assignedVehicleId,
+        assignedVehicleReg: assignedVeh ? `${assignedVeh.regNo} (${assignedVeh.brand} ${assignedVeh.model})` : 'Unassigned',
+        emergencyContact: emergencyContact.trim(),
+        address: address.trim(),
+        status
+      });
+      if (created) {
+        navigate('/vendor/drivers');
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -222,6 +254,63 @@ export function AddDriver() {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
             <div>
               <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#334155', marginBottom: '0.35rem' }}>
+                Identity Proof Number (Aadhaar / Voter ID)
+              </label>
+              <input
+                type="text"
+                placeholder="e.g. 1234 5678 9012"
+                value={idProofNumber}
+                onChange={(e) => setIdProofNumber(e.target.value)}
+                style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem' }}
+              />
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#334155', marginBottom: '0.35rem' }}>
+                Driver Photo (URL or Upload)
+              </label>
+              <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                <input
+                  type="text"
+                  placeholder="https://... or upload photo"
+                  value={photoUrl}
+                  onChange={(e) => setPhotoUrl(e.target.value)}
+                  style={{ flex: 1, padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem' }}
+                />
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => handleImageUpload(e, setPhotoUrl)}
+                  style={{ fontSize: '0.75rem', maxWidth: '140px' }}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#334155', marginBottom: '0.35rem' }}>
+                Driving License Photo (URL or Upload)
+              </label>
+              <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                <input
+                  type="text"
+                  placeholder="https://... or upload DL photo"
+                  value={licensePhotoUrl}
+                  onChange={(e) => setLicensePhotoUrl(e.target.value)}
+                  style={{ flex: 1, padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem' }}
+                />
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => handleImageUpload(e, setLicensePhotoUrl)}
+                  style={{ fontSize: '0.75rem', maxWidth: '140px' }}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#334155', marginBottom: '0.35rem' }}>
                 Pair to Attached Fleet Vehicle
               </label>
               <select
@@ -237,31 +326,31 @@ export function AddDriver() {
                 ))}
               </select>
             </div>
+          </div>
 
-            <div>
-              <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#334155', marginBottom: '0.35rem' }}>
-                Initial Duty Status
-              </label>
-              <select
-                value={status}
-                onChange={(e) => setStatus(e.target.value)}
-                style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem', backgroundColor: '#fff' }}
-              >
-                <option value="Available">Available for Dispatch</option>
-                <option value="Assigned">Assigned to Vehicle</option>
-                <option value="On Leave">On Leave</option>
-              </select>
-            </div>
+          <div>
+            <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#334155', marginBottom: '0.35rem' }}>
+              Initial Duty Status
+            </label>
+            <select
+              value={status}
+              onChange={(e) => setStatus(e.target.value)}
+              style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem', backgroundColor: '#fff' }}
+            >
+              <option value="Available">Available for Dispatch</option>
+              <option value="Assigned">Assigned to Vehicle</option>
+              <option value="On Leave">On Leave</option>
+            </select>
           </div>
         </CardBody>
       </Card>
 
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '1rem', paddingBottom: '2rem' }}>
-        <Button type="button" variant="outline" onClick={() => navigate('/vendor/drivers')}>
+        <Button type="button" variant="outline" onClick={() => navigate('/vendor/drivers')} disabled={isSubmitting}>
           Cancel
         </Button>
-        <Button type="submit" variant="primary" style={{ backgroundColor: '#2C3480', fontWeight: 700, padding: '0.65rem 1.75rem' }}>
-          <CheckCircle size={16} style={{ marginRight: '0.35rem' }} /> Complete Driver Registration
+        <Button type="submit" variant="primary" disabled={isSubmitting} style={{ backgroundColor: '#2C3480', fontWeight: 700, padding: '0.65rem 1.75rem' }}>
+          <CheckCircle size={16} style={{ marginRight: '0.35rem' }} /> {isSubmitting ? 'Saving Driver...' : 'Complete Driver Registration'}
         </Button>
       </div>
     </form>

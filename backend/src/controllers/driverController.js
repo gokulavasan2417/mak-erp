@@ -1,7 +1,58 @@
 // MAK Tours & Travels ERP - Dedicated Driver Operations Controller
-// Collection: drivers (Separate collection for Drivers)
+// Collection: drivers (Separate collection for Drivers) + vendordrivers (MAK VENDOR App sync)
 import { Driver } from '../models/Driver.js';
+import { VendorDriver } from '../models/VendorDriver.js';
+import { Vendor } from '../models/Vendor.js';
 import { buildTenantQuery, mergeTenantFilter } from '../middleware/tenantMiddleware.js';
+
+const clean10Mobile = (val) => String(val || '').replace(/\D/g, '').slice(-10);
+
+async function resolveVendorDoc(req, data = {}, tenantId = 'mak-tours') {
+  const lookupIds = [
+    data.vendorObjectId,
+    data.vendorId,
+    req.user?.vendorId,
+    req.user?.id
+  ].filter(Boolean);
+
+  const orClauses = [];
+  lookupIds.forEach((lid) => {
+    const s = String(lid).trim();
+    orClauses.push({ vendorId: s }, { id: s }, { externalVendorId: s });
+    if (s.match(/^[0-9a-fA-F]{24}$/)) {
+      orClauses.push({ _id: s });
+    }
+  });
+  if (req.user?.email) {
+    orClauses.push({ email: String(req.user.email).toLowerCase().trim() });
+  }
+  if (orClauses.length === 0) return null;
+
+  return Vendor.findOne({
+    ...buildTenantQuery(tenantId),
+    $or: orClauses
+  }).lean();
+}
+
+function normalizeDocumentsField(docs, licensePhotoUrl = '') {
+  if (!docs || Array.isArray(docs)) {
+    return {
+      drivingLicenseUrl: licensePhotoUrl || (Array.isArray(docs) ? docs[0]?.url || '' : ''),
+      aadharUrl: '',
+      policeVerificationUrl: '',
+      medicalCertUrl: ''
+    };
+  }
+  if (typeof docs === 'object') {
+    return {
+      drivingLicenseUrl: docs.drivingLicenseUrl || licensePhotoUrl || '',
+      aadharUrl: docs.aadharUrl || '',
+      policeVerificationUrl: docs.policeVerificationUrl || '',
+      medicalCertUrl: docs.medicalCertUrl || ''
+    };
+  }
+  return { drivingLicenseUrl: licensePhotoUrl || '' };
+}
 
 export const driverController = {
   getAll: async (req, res, next) => {
@@ -14,14 +65,80 @@ export const driverController = {
       if (dutyStatus && dutyStatus !== 'All') query.dutyStatus = dutyStatus;
       if (status && status !== 'All') query.status = status;
 
-      const list = await Driver.find(query).sort({ createdAt: -1 }).lean();
-      
-      const formatted = list.map((d) => ({
-        ...d,
-        id: d.id || d.driverBadgeId || d._id.toString(),
-        badgeId: d.driverBadgeId || d.badgeNumber || d.id || '',
-        name: d.name || d.fullName || ''
-      }));
+      const [list, vendorDriversList, vendorsList] = await Promise.all([
+        Driver.find(query).sort({ createdAt: -1 }).lean(),
+        VendorDriver.find({ isActive: true }).sort({ createdAt: -1 }).lean(),
+        Vendor.find(req.isSuperAdmin && !req.tenantId ? {} : tenantQuery).lean()
+      ]);
+
+      const vendorByObjId = new Map();
+      vendorsList.forEach((v) => {
+        if (v._id) vendorByObjId.set(v._id.toString(), v);
+      });
+
+      const seenVendorDriverIds = new Set();
+      const seenVendorMobileKeys = new Set();
+
+      const formatted = list.map((d) => {
+        if (d.vendorDriverMongoId) seenVendorDriverIds.add(String(d.vendorDriverMongoId));
+        if (d.vendorObjectId && d.phone) {
+          seenVendorMobileKeys.add(`${d.vendorObjectId.toString()}:${clean10Mobile(d.phone)}`);
+        }
+        return {
+          ...d,
+          id: d.id || d.driverBadgeId || d._id.toString(),
+          badgeId: d.driverBadgeId || d.badgeNumber || d.id || '',
+          name: d.name || d.fullName || '',
+          altPhone: d.altPhone || d.alternateMobile || '',
+          photoUrl: d.photoUrl || d.avatar || '',
+          licensePhotoUrl: d.licensePhotoUrl || d.documents?.drivingLicenseUrl || ''
+        };
+      });
+
+      // Merge any drivers created directly in the MAK VENDOR App (vendordrivers collection)
+      vendorDriversList.forEach((vd) => {
+        const vdId = vd._id.toString();
+        const vObjId = vd.vendorId ? vd.vendorId.toString() : '';
+        const mobileKey = `${vObjId}:${clean10Mobile(vd.mobile)}`;
+        if (seenVendorDriverIds.has(vdId) || (vObjId && seenVendorMobileKeys.has(mobileKey))) {
+          return;
+        }
+        const venDoc = vendorByObjId.get(vObjId);
+        const mappedDuty = vd.isAvailable ? 'Available' : 'Off Duty';
+        if (dutyStatus && dutyStatus !== 'All' && mappedDuty !== dutyStatus) return;
+
+        formatted.push({
+          _id: vd._id,
+          id: vdId,
+          vendorDriverMongoId: vdId,
+          driverBadgeId: `VDRV-${vdId.slice(-5).toUpperCase()}`,
+          badgeId: `VDRV-${vdId.slice(-5).toUpperCase()}`,
+          fullName: vd.name,
+          name: vd.name,
+          phone: vd.mobile,
+          mobile: vd.mobile,
+          altPhone: vd.alternateMobile || '',
+          alternateMobile: vd.alternateMobile || '',
+          licenseNumber: vd.licenseNumber || '',
+          licenseExpiry: vd.licenseExpiry ? new Date(vd.licenseExpiry).toISOString().split('T')[0] : '',
+          idProofNumber: vd.idProofNumber || '',
+          photoUrl: vd.photoUrl || '',
+          avatar: vd.photoUrl || '',
+          licensePhotoUrl: vd.licensePhotoUrl || '',
+          rating: vd.rating ?? 5.0,
+          totalTripsCompleted: vd.totalCompletedTrips || 0,
+          tripsCompleted: vd.totalCompletedTrips || 0,
+          dutyStatus: mappedDuty,
+          status: vd.isAvailable ? 'Available' : 'On Leave',
+          ownership: 'Vendor Attached',
+          vendorId: venDoc?.vendorId || venDoc?.id || vObjId,
+          vendorObjectId: vObjId,
+          vendorName: venDoc?.companyName || venDoc?.name || 'Partner Vendor',
+          company: venDoc?.companyName || venDoc?.name || 'Partner Vendor',
+          createdAt: vd.createdAt,
+          updatedAt: vd.updatedAt
+        });
+      });
 
       return res.status(200).json({ status: 'success', count: formatted.length, data: formatted });
     } catch (err) {
@@ -63,23 +180,97 @@ export const driverController = {
 
   create: async (req, res, next) => {
     try {
-      const data = req.body;
+      const data = { ...req.body };
       const tenantId = req.tenantId || req.user?.tenantId || req.headers['x-tenant-id'] || data.tenantId || 'mak-tours';
       const count = await Driver.countDocuments({ tenantId });
       const seq = (count + 1).toString().padStart(3, '0');
       const badgeId = data.driverBadgeId || `DRV-${seq}`;
 
+      const isVendorUser = String(req.user?.role || '').toLowerCase() === 'vendor';
+      const isVendor = Boolean(
+        isVendorUser ||
+        data.vendorId ||
+        data.ownership === 'Vendor Attached' ||
+        data.ownership === 'Vendor Owned'
+      );
+
+      const cleanMobile = clean10Mobile(data.mobile || data.phone);
+      const alternateMobile = data.alternateMobile || data.altPhone || '';
+      const licensePhotoUrl = data.licensePhotoUrl || '';
+      const photoUrl = data.photoUrl || data.avatar || '';
+      const normalizedDocs = normalizeDocumentsField(data.documents, licensePhotoUrl);
+
+      let vendorDriverMongoId = data.vendorDriverMongoId || '';
+      let resolvedVendorId = data.vendorId || '';
+      let resolvedVendorObjectId = null;
+      let resolvedVendorName = data.vendorName || data.company || '';
+
+      if (isVendor) {
+        const venDoc = await resolveVendorDoc(req, data, tenantId);
+        if (venDoc) {
+          resolvedVendorId = venDoc.vendorId || venDoc.id || venDoc._id.toString();
+          resolvedVendorObjectId = venDoc._id;
+          resolvedVendorName = venDoc.companyName || venDoc.name || resolvedVendorName || 'Partner Vendor';
+
+          // Mirror to shared `vendordrivers` collection so MAK VENDOR App sees it immediately
+          if (cleanMobile && (data.name || data.fullName) && data.licenseNumber) {
+            const vdPayload = {
+              vendorId: venDoc._id,
+              name: (data.name || data.fullName).trim(),
+              mobile: cleanMobile,
+              alternateMobile: alternateMobile.trim(),
+              licenseNumber: String(data.licenseNumber).trim().toUpperCase(),
+              licenseExpiry: data.licenseExpiry ? new Date(data.licenseExpiry) : undefined,
+              idProofNumber: String(data.idProofNumber || '').trim(),
+              photoUrl,
+              licensePhotoUrl,
+              isAvailable: (data.status || data.dutyStatus) !== 'On Leave' && (data.dutyStatus !== 'Off Duty'),
+              isActive: true,
+              approvalStatus: 'APPROVED'
+            };
+            const existingVd = await VendorDriver.findOne({ vendorId: venDoc._id, mobile: cleanMobile });
+            if (existingVd) {
+              Object.assign(existingVd, vdPayload);
+              await existingVd.save();
+              vendorDriverMongoId = existingVd._id.toString();
+            } else {
+              const createdVd = await VendorDriver.create(vdPayload);
+              vendorDriverMongoId = createdVd._id.toString();
+            }
+          }
+        }
+      }
+
       const newDriver = await Driver.create({
-        tenantId,
         ...data,
+        tenantId,
         driverBadgeId: badgeId,
         id: badgeId,
-        fullName: data.fullName || data.name,
-        name: data.fullName || data.name,
-        dutyStatus: data.dutyStatus || 'Available'
+        fullName: (data.fullName || data.name || '').trim(),
+        name: (data.name || data.fullName || '').trim(),
+        phone: data.phone || data.mobile || cleanMobile,
+        alternateMobile,
+        avatar: photoUrl,
+        photoUrl,
+        licensePhotoUrl,
+        idProofNumber: data.idProofNumber || '',
+        licenseNumber: data.licenseNumber ? String(data.licenseNumber).trim().toUpperCase() : '',
+        documents: normalizedDocs,
+        ownership: isVendor ? 'Vendor Attached' : (data.ownership || 'MAK Owned'),
+        vendorId: resolvedVendorId,
+        vendorObjectId: resolvedVendorObjectId,
+        vendorName: resolvedVendorName,
+        vendorDriverMongoId,
+        dutyStatus: data.dutyStatus || (data.status === 'On Leave' ? 'Leave' : 'Available')
       });
 
-      return res.status(201).json({ status: 'success', data: newDriver });
+      const responseObj = {
+        ...newDriver.toObject(),
+        id: newDriver.id || newDriver.driverBadgeId || newDriver._id.toString(),
+        altPhone: newDriver.alternateMobile || ''
+      };
+
+      return res.status(201).json({ status: 'success', data: responseObj });
     } catch (err) {
       next(err);
     }
@@ -91,23 +282,54 @@ export const driverController = {
       const tenantId = req.tenantId || req.user?.tenantId || req.headers['x-tenant-id'] || 'mak-tours';
       const tenantQuery = req.tenantQuery || buildTenantQuery(tenantId);
       const specificFilter = {
-        $or: [{ id }, { driverBadgeId: id }, { _id: id.match(/^[0-9a-fA-F]{24}$/) ? id : null }]
+        $or: [
+          { id },
+          { driverBadgeId: id },
+          { vendorDriverMongoId: id },
+          ...(id.match(/^[0-9a-fA-F]{24}$/) ? [{ _id: id }] : [])
+        ]
       };
       const findQuery = (!req.isSuperAdmin || req.tenantId)
         ? mergeTenantFilter(tenantQuery, specificFilter)
         : specificFilter;
 
+      const updateBody = { ...req.body };
+      if (updateBody.altPhone !== undefined && updateBody.alternateMobile === undefined) {
+        updateBody.alternateMobile = updateBody.altPhone;
+      }
+      if (updateBody.documents) {
+        updateBody.documents = normalizeDocumentsField(updateBody.documents, updateBody.licensePhotoUrl);
+      }
+
       const updated = await Driver.findOneAndUpdate(
         findQuery,
-        { $set: req.body },
+        { $set: updateBody },
         { returnDocument: 'after', runValidators: true }
       );
 
-      if (!updated) {
+      // Sync updates to `vendordrivers` collection as well
+      const vdUpdates = {};
+      if (updateBody.name || updateBody.fullName) vdUpdates.name = (updateBody.name || updateBody.fullName).trim();
+      if (updateBody.phone || updateBody.mobile) vdUpdates.mobile = clean10Mobile(updateBody.phone || updateBody.mobile);
+      if (updateBody.alternateMobile !== undefined) vdUpdates.alternateMobile = updateBody.alternateMobile;
+      if (updateBody.licenseNumber) vdUpdates.licenseNumber = String(updateBody.licenseNumber).trim().toUpperCase();
+      if (updateBody.licenseExpiry) vdUpdates.licenseExpiry = new Date(updateBody.licenseExpiry);
+      if (updateBody.idProofNumber !== undefined) vdUpdates.idProofNumber = updateBody.idProofNumber;
+      if (updateBody.photoUrl !== undefined) vdUpdates.photoUrl = updateBody.photoUrl;
+      if (updateBody.licensePhotoUrl !== undefined) vdUpdates.licensePhotoUrl = updateBody.licensePhotoUrl;
+      if (updateBody.status !== undefined) vdUpdates.isAvailable = updateBody.status !== 'On Leave' && updateBody.status !== 'Inactive';
+
+      let updatedVd = null;
+      const targetVdId = updated?.vendorDriverMongoId || (id.match(/^[0-9a-fA-F]{24}$/) ? id : null);
+      if (targetVdId && Object.keys(vdUpdates).length > 0) {
+        updatedVd = await VendorDriver.findByIdAndUpdate(targetVdId, { $set: vdUpdates }, { new: true });
+      }
+
+      if (!updated && !updatedVd) {
         return res.status(404).json({ status: 'error', message: 'Driver not found' });
       }
 
-      return res.status(200).json({ status: 'success', data: updated });
+      return res.status(200).json({ status: 'success', data: updated || updatedVd });
     } catch (err) {
       next(err);
     }
@@ -119,7 +341,12 @@ export const driverController = {
       const tenantId = req.tenantId || req.user?.tenantId || req.headers['x-tenant-id'] || 'mak-tours';
       const tenantQuery = req.tenantQuery || buildTenantQuery(tenantId);
       const specificFilter = {
-        $or: [{ id }, { driverBadgeId: id }, { _id: id.match(/^[0-9a-fA-F]{24}$/) ? id : null }]
+        $or: [
+          { id },
+          { driverBadgeId: id },
+          { vendorDriverMongoId: id },
+          ...(id.match(/^[0-9a-fA-F]{24}$/) ? [{ _id: id }] : [])
+        ]
       };
       const findQuery = (!req.isSuperAdmin || req.tenantId)
         ? mergeTenantFilter(tenantQuery, specificFilter)
@@ -127,7 +354,17 @@ export const driverController = {
 
       const deleted = await Driver.findOneAndDelete(findQuery);
 
-      if (!deleted) {
+      const targetVdId = deleted?.vendorDriverMongoId || (id.match(/^[0-9a-fA-F]{24}$/) ? id : null);
+      let deletedVd = null;
+      if (targetVdId) {
+        deletedVd = await VendorDriver.findByIdAndUpdate(
+          targetVdId,
+          { $set: { isActive: false, isAvailable: false } },
+          { new: true }
+        );
+      }
+
+      if (!deleted && !deletedVd) {
         return res.status(404).json({ status: 'error', message: 'Driver not found' });
       }
 
