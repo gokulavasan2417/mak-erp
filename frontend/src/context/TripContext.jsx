@@ -5051,6 +5051,7 @@ export function TripProvider({ children }) {
     recordBalancePayment,
 
     // Helpers & Metrics
+    syncRemoteData,
     financialMetrics,
     getBookingExpenses,
     getBookingPayments,

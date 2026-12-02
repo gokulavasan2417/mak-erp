@@ -83,6 +83,7 @@ export function AdminDataProvider({ children }) {
     markAdminNotificationRead,
     markAllAdminNotificationsRead,
     clearAdminNotification,
+    syncRemoteData,
     financialMetrics,
     setBookings,
     setVehicles,
@@ -1763,7 +1764,8 @@ export function AdminDataProvider({ children }) {
         markAllNotificationsRead,
         clearNotification,
 
-        // Settings actions
+        // Settings & Sync actions
+        syncRemoteData,
         updateSettings,
         resetDemoData
       }}

@@ -46,7 +46,11 @@ import { resolveBookingFinancials } from '../../../utils/formatters';
 export function BookingList() {
   const navigate = useNavigate();
   const toast = useToast();
-  const { bookings, drivers, vehicles, confirmTripAssignment, assignVehicle, cancelBooking, markBookingCompleted, updateBooking, startTrip, isDriverAvailable, isVehicleAvailable } = useAdminData();
+  const { bookings, drivers, vehicles, syncRemoteData, confirmTripAssignment, assignVehicle, cancelBooking, markBookingCompleted, updateBooking, startTrip, isDriverAvailable, isVehicleAvailable } = useAdminData();
+
+  useEffect(() => {
+    syncRemoteData?.();
+  }, [syncRemoteData]);
 
   const [downloadingBookingId, setDownloadingBookingId] = useState(null);
   const [paymentModalBooking, setPaymentModalBooking] = useState(null);
@@ -1143,12 +1147,17 @@ export function BookingList() {
                           )}
                         </div>
 
+                        {(() => {
+                          const resolvedDriverName = b.driverName || b.assignedDriverName || b.assignedDriver?.name || b.assignedDriver?.fullName || '';
+                          return (
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                           <span style={{ color: '#64748b' }}>Assigned Driver:</span>
-                          <span style={{ fontWeight: 700, color: b.driverName ? '#0f172a' : '#d97706', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                            👤 {b.driverName ? (b.bookingStatus === 'Cancelled' ? (b.driverName + ' (Released)') : b.driverName) : (b.bookingStatus === 'Cancelled' ? 'Not Assigned' : 'Pending Assignment')}
+                          <span style={{ fontWeight: 700, color: resolvedDriverName ? '#0f172a' : '#d97706', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                            👤 {resolvedDriverName ? (b.bookingStatus === 'Cancelled' ? (resolvedDriverName + ' (Released)') : resolvedDriverName) : (b.bookingStatus === 'Cancelled' ? 'Not Assigned' : 'Pending Assignment')}
                           </span>
                         </div>
+                          );
+                        })()}
 
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                           <span style={{ color: '#64748b' }}>Driver Assignment Status:</span>
@@ -1180,6 +1189,8 @@ export function BookingList() {
                           }}>
                             {b.driverAssignmentStatus === 'Awaiting Vendor Allocation' || b.tripStatus === 'Dispatched to Vendor'
                               ? '📱 Awaiting Vendor App'
+                              : b.driverAssignmentStatus === 'Pending Admin Confirmation'
+                              ? '⏳ Vendor Confirmed • Awaiting Admin'
                               : (b.vendorAppAssignmentStatus === 'Allocated by Vendor' ? '📱 Allocated (App)' : (b.driverAssignmentStatus || 'Pending'))}
                           </span>
                         </div>
