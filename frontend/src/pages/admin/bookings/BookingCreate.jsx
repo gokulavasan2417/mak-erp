@@ -169,7 +169,7 @@ export function BookingCreate() {
   const [vendorPayableAmount, setVendorPayableAmount] = useState(0);
 
   const [selectedDriverId, setSelectedDriverId] = useState('');
-  const [driverCompensationAmount, setDriverCompensationAmount] = useState(1500);
+  const [driverCompensationAmount, setDriverCompensationAmount] = useState(0);
   const [passengerCount, setPassengerCount] = useState(4);
 
   // Financials & Payment Options
@@ -218,8 +218,7 @@ export function BookingCreate() {
     }
   }, [bookingCategory, selectedTourPackageId, passengerCount, selectedTourPackage]);
 
-  // Derived Total Amount
-  const totalAmount = Math.max(0, Number(bookingAmount || 0) + Number(additionalCharges || 0));
+
 
   const handleCalculateDistance = async (silent = false) => {
     const pLoc = String(pickupLocation || '').trim();
@@ -270,6 +269,14 @@ export function BookingCreate() {
   const isVendorVehicle = Boolean(
     selectedVehicle &&
     (selectedVehicle.vendorId || selectedVehicle.ownership === 'Vendor Attached' || selectedVehicle.ownership === 'Vendor Owned')
+  );
+
+  // Derived Total Amount (Base Fare + Toll/Permit + Driver Trip Pay for non-vendor trips)
+  const totalAmount = Math.max(
+    0,
+    Number(bookingAmount || 0) +
+      Number(additionalCharges || 0) +
+      (isVendorVehicle ? 0 : Number(driverCompensationAmount || 0))
   );
 
   const { companyVehicles, vendorVehicles } = useMemo(() => {
@@ -335,7 +342,6 @@ export function BookingCreate() {
         setAdditionalCharges(0);
       } else {
         setVendorPayableAmount(0);
-        if (Number(driverCompensationAmount) === 0) setDriverCompensationAmount(1500);
       }
     }
   };
@@ -392,6 +398,7 @@ export function BookingCreate() {
   const handleDriverChange = (driverId) => {
     if (!driverId) {
       setSelectedDriverId('');
+      setDriverCompensationAmount(0);
       return;
     }
     const chosen = (drivers || []).find(
