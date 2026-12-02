@@ -232,6 +232,31 @@ export function VendorDataProvider({ children }) {
         };
       });
 
+    const getBookingPriority = (b) => {
+      const bStat = String(b.bookingStatus || '').toLowerCase();
+      const tStat = String(b.tripStatus || '').toLowerCase();
+      const dAssign = String(b.driverAssignmentStatus || '').toLowerCase();
+      const dName = String(b.driverName || '').toLowerCase();
+      const hasDriver =
+        Boolean(b.driverId) ||
+        (Boolean(dName) &&
+          !['pending assignment', 'pending driver selection', 'unassigned', 'not assigned'].includes(dName));
+
+      if (bStat === 'cancelled' || tStat === 'cancelled' || bStat === 'rejected') return 4;
+      if (bStat === 'completed' || tStat === 'completed') return 3;
+      if (!hasDriver || dAssign.includes('awaiting vendor')) return 1;
+      return 2;
+    };
+
+    vendorBookings.sort((a, b) => {
+      const pa = getBookingPriority(a);
+      const pb = getBookingPriority(b);
+      if (pa !== pb) return pa - pb;
+      const ta = new Date(a.travelDate || a.assignedAt || 0).getTime();
+      const tb = new Date(b.travelDate || b.assignedAt || 0).getTime();
+      return tb - ta;
+    });
+
     if (vendorBookings.length > 0) return vendorBookings;
     return isDemoApexVendor ? initialVendorBookings : [];
   }, [tripCtx, vehicles, activeVendorId, isDemoApexVendor]);
