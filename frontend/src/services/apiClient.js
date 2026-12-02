@@ -93,7 +93,9 @@ axiosInstance.interceptors.request.use(
   }
 );
 
-// Response Interceptor: Standardized error handling & 401 session recovery
+let lastUnauthorizedDispatchAt = 0;
+
+// Response Interceptor: Standardized error handling & strict 401 handling
 axiosInstance.interceptors.response.use(
   (response) => {
     return response;
@@ -102,32 +104,22 @@ axiosInstance.interceptors.response.use(
     const originalRequest = error.config;
     const status = error.response ? error.response.status : 0;
     const data = error.response ? error.response.data : null;
+    const reqUrl = String(originalRequest?.url || '');
+    const isAuthEndpoint =
+      reqUrl.includes('/auth/login') ||
+      reqUrl.includes('/auth/register') ||
+      reqUrl.includes('/auth/company-register');
 
-    // Auto-heal on 401: attempt silent session token refresh once
-    if (status === 401 && originalRequest && !originalRequest._retry && originalRequest.url && !originalRequest.url.includes('/auth/login')) {
-      originalRequest._retry = true;
-      try {
-        const userStr = localStorage.getItem('mak_erp_auth_user');
-        if (userStr) {
-          const u = JSON.parse(userStr);
-          if (u.email) {
-            const loginRes = await axios.post(`${BASE_URL}/auth/login`, {
-              email: u.email,
-              password: u.password || 'MakSecure@2026',
-              role: u.role || 'admin'
-            });
-            if (loginRes.data?.token) {
-              localStorage.setItem('mak_erp_auth_token', loginRes.data.token);
-              originalRequest.headers.Authorization = `Bearer ${loginRes.data.token}`;
-              return axiosInstance(originalRequest);
-            }
-          }
-        }
-      } catch (_) {
-        // Fall through
+    // Only dispatch logout on 401 if the request carried the currently active JWT (never on 403/404/500 or auth endpoints)
+    if (status === 401 && !isAuthEndpoint) {
+      const currentToken = getStoredAuthToken();
+      const reqAuth = originalRequest?.headers?.Authorization || originalRequest?.headers?.authorization || '';
+      const reqToken = String(reqAuth).startsWith('Bearer ') ? String(reqAuth).slice(7) : '';
+      const now = Date.now();
+      if (currentToken && reqToken && currentToken === reqToken && now - lastUnauthorizedDispatchAt > 2000) {
+        lastUnauthorizedDispatchAt = now;
+        window.dispatchEvent(new CustomEvent('mak-auth-unauthorized', { detail: { endpoint: reqUrl, code: data?.code } }));
       }
-
-      window.dispatchEvent(new CustomEvent('mak-auth-unauthorized', { detail: { endpoint: originalRequest?.url } }));
     }
 
     // Format human-friendly error messages based on status

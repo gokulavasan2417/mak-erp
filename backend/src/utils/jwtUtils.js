@@ -1,10 +1,12 @@
 // MAK Tours & Travels ERP - Cryptographically Signed JWT Utility
 import jwt from 'jsonwebtoken';
 
-const DEFAULT_SECRET = 'mak_tours_travels_super_secure_jwt_secret_key_2026';
-
 export function getJwtSecret() {
-  return process.env.JWT_SECRET || DEFAULT_SECRET;
+  const secret = process.env.JWT_SECRET;
+  if (!secret || !String(secret).trim()) {
+    throw new Error('FATAL: JWT_SECRET environment variable is required and is not configured.');
+  }
+  return String(secret).trim();
 }
 
 export function signToken(payload, options = {}) {

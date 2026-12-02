@@ -138,11 +138,20 @@ export function hasPermission(user, requiredPermission) {
  * Cryptographic JWT Authentication Middleware
  * Strictly validates signature and expiration. Auto-creation of users and admin fallbacks are REMOVED.
  */
+const isDev = process.env.NODE_ENV !== 'production';
+const logAuthDev = (reason, req) => {
+  if (isDev) {
+    console.warn(`[Auth][401/403] ${req.method} ${req.originalUrl}: ${reason}`);
+  }
+};
+
 export const requireAuth = async (req, res, next) => {
   try {
-    const token = extractBearerToken(req.headers.authorization) || (req.query?.token ? String(req.query.token).trim() : null);
+    const authHeader = req.headers.authorization;
+    const token = extractBearerToken(authHeader) || (req.query?.token ? String(req.query.token).trim() : null);
 
     if (!token) {
+      logAuthDev(authHeader ? 'Missing Bearer token in Authorization header' : 'Missing Authorization header', req);
       return res.status(401).json({
         status: 'error',
         code: 'UNAUTHORIZED_TOKEN_MISSING',
@@ -154,9 +163,11 @@ export const requireAuth = async (req, res, next) => {
     try {
       decoded = verifyToken(token);
     } catch (err) {
+      const reason = err.name === 'TokenExpiredError' ? 'Expired JWT' : 'Invalid JWT signature or malformed token';
+      logAuthDev(reason, req);
       return res.status(401).json({
         status: 'error',
-        code: 'UNAUTHORIZED_INVALID_TOKEN',
+        code: err.name === 'TokenExpiredError' ? 'UNAUTHORIZED_TOKEN_EXPIRED' : 'UNAUTHORIZED_INVALID_TOKEN',
         message: 'Authentication token is invalid or expired: ' + err.message
       });
     }
@@ -176,6 +187,10 @@ export const requireAuth = async (req, res, next) => {
     }
 
     // 2. Look up in Driver collection
+    if (!userDoc && userId && mongoose.Types.ObjectId.isValid(userId)) {
+      userDoc = await Driver.findById(userId);
+      if (userDoc) modelName = 'Driver';
+    }
     if (!userDoc && cleanEmail) {
       userDoc = await Driver.findOne({
         $or: [{ email: cleanEmail }, { phone: cleanEmail }, { driverBadgeId: cleanEmail }]
@@ -184,6 +199,10 @@ export const requireAuth = async (req, res, next) => {
     }
 
     // 3. Look up in Vendor collection
+    if (!userDoc && userId && mongoose.Types.ObjectId.isValid(userId)) {
+      userDoc = await Vendor.findById(userId);
+      if (userDoc) modelName = 'Vendor';
+    }
     if (!userDoc && cleanEmail) {
       userDoc = await Vendor.findOne({
         $or: [{ email: cleanEmail }, { phone: cleanEmail }, { vendorId: cleanEmail }]
@@ -192,6 +211,10 @@ export const requireAuth = async (req, res, next) => {
     }
 
     // 4. Look up in Employee collection
+    if (!userDoc && userId && mongoose.Types.ObjectId.isValid(userId)) {
+      userDoc = await Employee.findById(userId);
+      if (userDoc) modelName = 'Employee';
+    }
     if (!userDoc && cleanEmail) {
       userDoc = await Employee.findOne({
         $or: [{ email: cleanEmail }, { phone: cleanEmail }, { employeeCode: cleanEmail }]
@@ -201,6 +224,7 @@ export const requireAuth = async (req, res, next) => {
 
     // STRICT: User must exist in the database! Auto-creation and default admin fallback are REMOVED.
     if (!userDoc) {
+      logAuthDev('User not found in MongoDB for decoded token', req);
       return res.status(401).json({
         status: 'error',
         code: 'UNAUTHORIZED_USER_NOT_FOUND',
@@ -212,7 +236,14 @@ export const requireAuth = async (req, res, next) => {
     delete safeUser.password;
 
     // Attach linked Employee document data for Staff/Employee accounts
-    if (modelName === 'Employee') {
+    if (modelName === 'Vendor') {
+      safeUser.role = 'vendor';
+      safeUser.portal = 'vendor';
+      safeUser.vendorId = safeUser.vendorId || safeUser.id || safeUser._id?.toString();
+    } else if (modelName === 'Driver') {
+      safeUser.role = 'driver';
+      safeUser.portal = 'driver';
+    } else if (modelName === 'Employee') {
       safeUser.portal = 'staff';
       safeUser.designation = safeUser.designation || safeUser.role || 'Operations Staff';
       safeUser.jobRole = safeUser.jobRole || safeUser.designation;

@@ -280,6 +280,9 @@ export function TripProvider({ children }) {
 
   // Reflect live vehicles/cars, bookings, drivers, payments, and invoices from connected database
   const syncRemoteData = useCallback(() => {
+    const authToken = typeof window !== 'undefined' ? localStorage.getItem('mak_erp_auth_token') : null;
+    if (!authToken) return;
+
     // 1. Vehicles
     vehicleService
       .getAll()
@@ -673,11 +676,13 @@ export function TripProvider({ children }) {
     };
 
     window.addEventListener('focus', handleFocus);
+    window.addEventListener('mak-auth-logged-in', handleFocus);
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
       clearInterval(pollTimer);
       window.removeEventListener('focus', handleFocus);
+      window.removeEventListener('mak-auth-logged-in', handleFocus);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, [syncRemoteData, isBackendConnected]);

@@ -163,6 +163,8 @@ export function AdminDataProvider({ children }) {
 
   // Real-time synchronization of Driver Partner Applications from Driver Backend
   const syncDriverApplications = useCallback(async () => {
+    const authToken = typeof window !== 'undefined' ? localStorage.getItem('mak_erp_auth_token') : null;
+    if (!authToken) return;
     try {
       const res = await apiClient.get('/drivers/applications').catch(() => null);
       const liveApps = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : null);
@@ -191,7 +193,12 @@ export function AdminDataProvider({ children }) {
   useEffect(() => {
     syncDriverApplications();
     const interval = setInterval(syncDriverApplications, 12000);
-    return () => clearInterval(interval);
+    const onLogin = () => syncDriverApplications();
+    window.addEventListener('mak-auth-logged-in', onLogin);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('mak-auth-logged-in', onLogin);
+    };
   }, [syncDriverApplications]);
 
   // Dedicated Automatic Attendance-Based Payroll State

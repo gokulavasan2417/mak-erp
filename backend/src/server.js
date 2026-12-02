@@ -1,15 +1,18 @@
+import 'dotenv/config';
 import dotenv from 'dotenv';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import mongoose from 'mongoose';
+
+// Load environment variables reliably from backend/.env before importing app/JWT utilities
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+dotenv.config({ path: path.join(__dirname, '../.env') });
+
 import app from './app.js';
+import { getJwtSecret } from './utils/jwtUtils.js';
 import { connectDB, getDbStatus, startBackgroundReconnect } from './config/db.js';
 import { bootstrapDatabaseIntegrity } from './services/dbBootstrapService.js';
 import { startBookingSlaMonitoring } from './services/bookingSlaAlertService.js';
-
-// Load environment variables reliably from backend/.env
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-dotenv.config({ path: path.join(__dirname, '../.env') });
 
 const PORT = process.env.PORT || 5000;
 let serverInstance = null;
@@ -38,6 +41,8 @@ function setupGracefulShutdown(server) {
 }
 
 async function startServer() {
+  // Fail fast at startup if JWT_SECRET is missing
+  getJwtSecret();
   try {
     // Attempt real connection to MongoDB Atlas
     await connectDB();

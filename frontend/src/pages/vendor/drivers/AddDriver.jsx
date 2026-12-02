@@ -273,7 +273,7 @@ export function AddDriver() {
                 <input
                   type="text"
                   placeholder="https://... or upload photo"
-                  value={photoUrl}
+                  value={photoUrl.startsWith('data:image') ? 'Uploaded image ready' : photoUrl}
                   onChange={(e) => setPhotoUrl(e.target.value)}
                   style={{ flex: 1, padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem' }}
                 />
@@ -284,6 +284,9 @@ export function AddDriver() {
                   style={{ fontSize: '0.75rem', maxWidth: '140px' }}
                 />
               </div>
+              {photoUrl && (
+                <img src={photoUrl} alt="Driver preview" style={{ marginTop: '0.4rem', height: '52px', borderRadius: '6px', border: '1px solid #cbd5e1', objectFit: 'cover' }} />
+              )}
             </div>
           </div>
 
@@ -296,7 +299,7 @@ export function AddDriver() {
                 <input
                   type="text"
                   placeholder="https://... or upload DL photo"
-                  value={licensePhotoUrl}
+                  value={licensePhotoUrl.startsWith('data:image') ? 'Uploaded DL image ready' : licensePhotoUrl}
                   onChange={(e) => setLicensePhotoUrl(e.target.value)}
                   style={{ flex: 1, padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem' }}
                 />
@@ -307,6 +310,9 @@ export function AddDriver() {
                   style={{ fontSize: '0.75rem', maxWidth: '140px' }}
                 />
               </div>
+              {licensePhotoUrl && (
+                <img src={licensePhotoUrl} alt="DL preview" style={{ marginTop: '0.4rem', height: '64px', borderRadius: '6px', border: '1px solid #cbd5e1', objectFit: 'contain' }} />
+              )}
             </div>
 
             <div>

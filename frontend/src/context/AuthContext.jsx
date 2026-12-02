@@ -254,10 +254,11 @@ export function AuthProvider({ children }) {
     setActivePortal(authenticatedUser.portal);
 
     try {
-      if (sessionToken) {
+      if (sessionToken && !String(sessionToken).startsWith('MAK_JWT_')) {
         localStorage.setItem('mak_erp_auth_token', sessionToken);
       }
-      localStorage.setItem('mak_erp_auth_user', JSON.stringify(authenticatedUser));
+      const { password: _omittedPwd, ...sanitizedUser } = authenticatedUser;
+      localStorage.setItem('mak_erp_auth_user', JSON.stringify(sanitizedUser));
       localStorage.setItem('mak_erp_active_portal', authenticatedUser.portal);
       if (authenticatedUser.driverId) {
         localStorage.setItem('mak_current_driver_id', authenticatedUser.driverId);
@@ -265,6 +266,7 @@ export function AuthProvider({ children }) {
       if (authenticatedUser.vendorId) {
         localStorage.setItem('mak_current_vendor_id', authenticatedUser.vendorId);
       }
+      window.dispatchEvent(new CustomEvent('mak-auth-logged-in', { detail: authenticatedUser }));
     } catch (e) {
       console.warn('LocalStorage error saving auth session:', e);
     }
@@ -364,13 +366,22 @@ export function AuthProvider({ children }) {
   };
 
   useEffect(() => {
+    let handlingUnauthorized = false;
     const handleUnauthorized = () => {
+      if (handlingUnauthorized) return;
+      const hasToken = Boolean(localStorage.getItem('mak_erp_auth_token'));
+      if (!hasToken) return;
+      handlingUnauthorized = true;
       setCurrentUser(null);
       try {
         localStorage.removeItem('mak_erp_auth_token');
         localStorage.removeItem('mak_erp_auth_user');
         localStorage.removeItem('mak_erp_active_portal');
       } catch {}
+      toast.error('Session expired. Please sign in again.');
+      setTimeout(() => {
+        handlingUnauthorized = false;
+      }, 2000);
     };
     window.addEventListener('mak-auth-unauthorized', handleUnauthorized);
     return () => window.removeEventListener('mak-auth-unauthorized', handleUnauthorized);
@@ -463,23 +474,6 @@ export function AuthProvider({ children }) {
           token = null;
         }
 
-        const savedUser = localStorage.getItem('mak_erp_auth_user');
-        const parsed = savedUser ? JSON.parse(savedUser) : null;
-
-        // If no token exists but user session is active, obtain a real signed JWT from backend
-        if (!token && parsed?.email) {
-          try {
-            const loginRes = await authService.login({
-              email: parsed.email,
-              password: parsed.password || 'MakSecure@2026',
-              role: parsed.role || 'admin'
-            });
-            if (loginRes?.token) {
-              token = loginRes.token;
-              localStorage.setItem('mak_erp_auth_token', token);
-            }
-          } catch (_) {}
-        }
         if (!token) return;
 
         const res = await authService.getProfile();

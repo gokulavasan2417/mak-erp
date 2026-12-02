@@ -32,6 +32,18 @@ export function EditDriver() {
   const [address, setAddress] = useState(driver?.address || '');
   const [status, setStatus] = useState(driver?.status || 'Available');
 
+  const handleImageUpload = (e, setter) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 3 * 1024 * 1024) {
+      alert('Image size must be under 3MB.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onloadend = () => setter(String(reader.result || ''));
+    reader.readAsDataURL(file);
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     const assignedVeh = vehicles.find((v) => v.id === assignedVehicleId);
@@ -220,26 +232,38 @@ export function EditDriver() {
 
             <div>
               <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#334155', marginBottom: '0.35rem' }}>
-                Driver Photo URL
+                Driver Photo (Upload or URL)
               </label>
-              <input
-                type="text"
-                value={photoUrl}
-                onChange={(e) => setPhotoUrl(e.target.value)}
-                style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem' }}
-              />
+              <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                <input
+                  type="text"
+                  value={photoUrl.startsWith('data:image') ? 'Uploaded image ready' : photoUrl}
+                  onChange={(e) => setPhotoUrl(e.target.value)}
+                  style={{ flex: 1, padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem' }}
+                />
+                <input type="file" accept="image/*" onChange={(e) => handleImageUpload(e, setPhotoUrl)} style={{ fontSize: '0.75rem', maxWidth: '140px' }} />
+              </div>
+              {photoUrl && (
+                <img src={photoUrl} alt="Driver" style={{ marginTop: '0.4rem', height: '52px', borderRadius: '6px', border: '1px solid #cbd5e1', objectFit: 'cover' }} />
+              )}
             </div>
 
             <div>
               <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#334155', marginBottom: '0.35rem' }}>
-                Driving License Photo URL
+                Driving License Photo (Upload or URL)
               </label>
-              <input
-                type="text"
-                value={licensePhotoUrl}
-                onChange={(e) => setLicensePhotoUrl(e.target.value)}
-                style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem' }}
-              />
+              <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                <input
+                  type="text"
+                  value={licensePhotoUrl.startsWith('data:image') ? 'Uploaded DL image ready' : licensePhotoUrl}
+                  onChange={(e) => setLicensePhotoUrl(e.target.value)}
+                  style={{ flex: 1, padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem' }}
+                />
+                <input type="file" accept="image/*" onChange={(e) => handleImageUpload(e, setLicensePhotoUrl)} style={{ fontSize: '0.75rem', maxWidth: '140px' }} />
+              </div>
+              {licensePhotoUrl && (
+                <img src={licensePhotoUrl} alt="DL" style={{ marginTop: '0.4rem', height: '64px', borderRadius: '6px', border: '1px solid #cbd5e1', objectFit: 'contain' }} />
+              )}
             </div>
           </div>
         </CardBody>
