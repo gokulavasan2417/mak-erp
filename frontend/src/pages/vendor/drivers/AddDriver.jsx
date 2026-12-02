@@ -237,23 +237,6 @@ export function AddDriver() {
 
             <div>
               <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#334155', marginBottom: '0.35rem' }}>
-                License Category
-              </label>
-              <select
-                value={licenseType}
-                onChange={(e) => setLicenseType(e.target.value)}
-                style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem', backgroundColor: '#fff' }}
-              >
-                <option value="Commercial Transport (HMV/LMV)">Commercial Transport (HMV/LMV)</option>
-                <option value="Heavy Passenger Vehicle (HPV)">Heavy Passenger Vehicle (HPV)</option>
-                <option value="Commercial LMV">Commercial LMV</option>
-              </select>
-            </div>
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-            <div>
-              <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#334155', marginBottom: '0.35rem' }}>
                 Identity Proof Number (Aadhaar / Voter ID)
               </label>
               <input
@@ -264,89 +247,6 @@ export function AddDriver() {
                 style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem' }}
               />
             </div>
-
-            <div>
-              <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#334155', marginBottom: '0.35rem' }}>
-                Driver Photo (URL or Upload)
-              </label>
-              <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-                <input
-                  type="text"
-                  placeholder="https://... or upload photo"
-                  value={photoUrl.startsWith('data:image') ? 'Uploaded image ready' : photoUrl}
-                  onChange={(e) => setPhotoUrl(e.target.value)}
-                  style={{ flex: 1, padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem' }}
-                />
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => handleImageUpload(e, setPhotoUrl)}
-                  style={{ fontSize: '0.75rem', maxWidth: '140px' }}
-                />
-              </div>
-              {photoUrl && (
-                <img src={photoUrl} alt="Driver preview" style={{ marginTop: '0.4rem', height: '52px', borderRadius: '6px', border: '1px solid #cbd5e1', objectFit: 'cover' }} />
-              )}
-            </div>
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-            <div>
-              <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#334155', marginBottom: '0.35rem' }}>
-                Driving License Photo (URL or Upload)
-              </label>
-              <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-                <input
-                  type="text"
-                  placeholder="https://... or upload DL photo"
-                  value={licensePhotoUrl.startsWith('data:image') ? 'Uploaded DL image ready' : licensePhotoUrl}
-                  onChange={(e) => setLicensePhotoUrl(e.target.value)}
-                  style={{ flex: 1, padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem' }}
-                />
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => handleImageUpload(e, setLicensePhotoUrl)}
-                  style={{ fontSize: '0.75rem', maxWidth: '140px' }}
-                />
-              </div>
-              {licensePhotoUrl && (
-                <img src={licensePhotoUrl} alt="DL preview" style={{ marginTop: '0.4rem', height: '64px', borderRadius: '6px', border: '1px solid #cbd5e1', objectFit: 'contain' }} />
-              )}
-            </div>
-
-            <div>
-              <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#334155', marginBottom: '0.35rem' }}>
-                Pair to Attached Fleet Vehicle
-              </label>
-              <select
-                value={assignedVehicleId}
-                onChange={(e) => setAssignedVehicleId(e.target.value)}
-                style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem', backgroundColor: '#fff' }}
-              >
-                <option value="">-- No vehicle (Float Driver) --</option>
-                {vehicles.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.regNo} - {v.brand} {v.model} ({v.category})
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#334155', marginBottom: '0.35rem' }}>
-              Initial Duty Status
-            </label>
-            <select
-              value={status}
-              onChange={(e) => setStatus(e.target.value)}
-              style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem', backgroundColor: '#fff' }}
-            >
-              <option value="Available">Available for Dispatch</option>
-              <option value="Assigned">Assigned to Vehicle</option>
-              <option value="On Leave">On Leave</option>
-            </select>
           </div>
         </CardBody>
       </Card>
