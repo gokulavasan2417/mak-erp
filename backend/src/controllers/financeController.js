@@ -4,6 +4,7 @@ import mongoose from 'mongoose';
 import { Expense } from '../models/Expense.js';
 import { Payment } from '../models/Payment.js';
 import { Booking } from '../models/Booking.js';
+import { resolveBookingFinancials } from '../utils/fieldHelper.js';
 import { Invoice } from '../models/Invoice.js';
 import { Company } from '../models/Company.js';
 import { Notification } from '../models/Notification.js';
@@ -430,9 +431,7 @@ export const financeController = {
       for (const b of bookings) {
         const ref = b.refId || b.bookingNumber || b._id.toString();
         if (!seenBookingRefs.has(ref) && !seenBookingRefs.has(b.refId) && !seenBookingRefs.has(b.bookingNumber)) {
-          const fare = Number(b.totalFare || b.pricing || b.fare || b.totalAmount || 0);
-          const advance = Number(b.advancePaid || 0);
-          const bal = b.balanceDue !== undefined ? Number(b.balanceDue) : Math.max(0, fare - advance);
+          const { totalAmount: fare, paidAmount: advance, balanceDue: bal } = resolveBookingFinancials(b);
 
           let computedStatus = 'Unpaid';
           if (advance >= fare && fare > 0) {
@@ -1373,9 +1372,7 @@ export const financeController = {
       let totalOutstanding = 0;
 
       for (const b of bookings) {
-        const fare = Number(b.pricing || b.totalFare || b.fare || b.totalAmount || 0);
-        const advance = Number(b.advancePaid || 0);
-        const balance = b.balanceDue !== undefined ? Number(b.balanceDue) : Math.max(0, fare - advance);
+        const { totalAmount: fare, paidAmount: advance, balanceDue: balance } = resolveBookingFinancials(b);
 
         if (balance > 0) {
           totalOutstanding += balance;
@@ -1431,9 +1428,7 @@ export const financeController = {
       const now = Date.now();
 
       for (const b of bookings) {
-        const fare = Number(b.pricing || b.totalFare || b.fare || b.totalAmount || 0);
-        const advance = Number(b.advancePaid || 0);
-        const balance = b.balanceDue !== undefined ? Number(b.balanceDue) : Math.max(0, fare - advance);
+        const { totalAmount: fare, paidAmount: advance, balanceDue: balance } = resolveBookingFinancials(b);
 
         if (balance > 0) {
           const travelDate = new Date(b.travelDate || b.pickupDate || b.createdAt).getTime();

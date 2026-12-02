@@ -64,10 +64,12 @@ export async function autoEnrollRepeatCustomers(tenantQuery, tenantId) {
       if (!bList || bList.length < 1) continue;
 
       const totalBookings = bList.length;
-      const totalSpent = bList.reduce(
-        (sum, b) => sum + Number(b.totalAmount || b.totalFare || b.fare || b.pricing || 0),
-        0
-      );
+      const totalSpent = bList
+        .filter((b) => String(b.bookingStatus || b.status || '').toLowerCase() !== 'cancelled')
+        .reduce(
+          (sum, b) => sum + Number(b.totalAmount || b.totalFare || b.fare || b.pricing || 0),
+          0
+        );
       const latestB = bList[bList.length - 1];
       const primaryName = (latestB.fullName || latestB.customerName || latestB.name || 'Valued Client').trim();
       const primaryPhone = latestB.customerPhone || latestB.mobileNumber || latestB.phone || cleanPhone;

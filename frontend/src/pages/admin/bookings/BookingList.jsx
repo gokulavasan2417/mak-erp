@@ -776,10 +776,7 @@ export function BookingList() {
                 >
                   {colBookings.map((b) => {
                     const isExpanded = isCardExpanded(b.id);
-                    const bTotal = Number(b.totalAmount || b.pricing || b.totalFare || b.fare || 0) || (b.advancePaid ? Number(b.advancePaid) : 2500);
-                    const paidAmount = b.advancePaid !== undefined ? Number(b.advancePaid) : bTotal;
-                    const balanceAmount = b.balanceAmount !== undefined ? Number(b.balanceAmount) : (b.balanceDue !== undefined ? Number(b.balanceDue) : Math.max(0, bTotal - paidAmount));
-                    const isSettled = balanceAmount === 0 || b.paymentStatus === 'Paid';
+                    const { totalAmount: bTotal, paidAmount, balanceDue: balanceAmount, isSettled } = resolveBookingFinancials(b);
 
                     return (
                 <div

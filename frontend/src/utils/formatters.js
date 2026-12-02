@@ -77,3 +77,39 @@ export function calculateBookingKm(b) {
   if (category.includes('tour') || category.includes('package')) return days * 250;
   return days * 250; // Standard commercial outstation / round trip minimum
 }
+
+
+/**
+ * Canonical booking financial resolver for consistent display across BookingList, BookingDetails, and Dashboard.
+ */
+export function resolveBookingFinancials(b) {
+  if (!b || typeof b !== 'object') {
+    return { totalAmount: 0, paidAmount: 0, balanceDue: 0, isSettled: false };
+  }
+  const totalAmount = Math.max(
+    0,
+    Number(b.totalAmount || b.pricing || b.totalFare || b.fare || 0) || 0
+  );
+  const rawPaid = Math.max(
+    0,
+    Number(b.advancePaid || 0) || 0,
+    Number(b.amountPaid || 0) || 0,
+    Number(b.advancePayment || 0) || 0
+  );
+  const payStat = String(b.paymentStatus || '').trim().toLowerCase();
+  const explicitBal = b.balanceDue ?? b.balanceAmount;
+  let paidAmount = totalAmount > 0 ? Math.min(totalAmount, rawPaid) : rawPaid;
+
+  if (
+    paidAmount === 0 &&
+    totalAmount > 0 &&
+    (payStat === 'paid' || payStat === 'settled') &&
+    explicitBal === 0
+  ) {
+    paidAmount = totalAmount;
+  }
+
+  const balanceDue = Math.max(0, totalAmount - paidAmount);
+  const isSettled = (totalAmount > 0 && balanceDue <= 0) || payStat === 'paid' || payStat === 'settled';
+  return { totalAmount, paidAmount, balanceDue, isSettled };
+}

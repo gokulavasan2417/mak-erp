@@ -52,7 +52,49 @@ export function whitelistFields(data, allowedFields = []) {
   return result;
 }
 
+
+/**
+ * Canonical financial normalizer for a Booking record.
+ * Eliminates divergence across totalAmount/pricing/fare, advancePaid/amountPaid/advancePayment,
+ * and balanceDue/balanceAmount.
+ */
+export function resolveBookingFinancials(b) {
+  if (!b || typeof b !== 'object') {
+    return { totalAmount: 0, paidAmount: 0, balanceDue: 0, onlinePaidAmount: 0, isSettled: false };
+  }
+  const totalAmount = Math.max(
+    0,
+    Number(b.totalAmount || b.pricing || b.totalFare || b.fare || 0) || 0
+  );
+  const rawPaid = Math.max(
+    0,
+    Number(b.advancePaid || 0) || 0,
+    Number(b.amountPaid || 0) || 0,
+    Number(b.advancePayment || 0) || 0
+  );
+  const payStat = String(b.paymentStatus || '').trim().toLowerCase();
+  const explicitBal = b.balanceDue ?? b.balanceAmount;
+  let paidAmount = totalAmount > 0 ? Math.min(totalAmount, rawPaid) : rawPaid;
+
+  if (
+    paidAmount === 0 &&
+    totalAmount > 0 &&
+    (payStat === 'paid' || payStat === 'settled') &&
+    explicitBal === 0
+  ) {
+    paidAmount = totalAmount;
+  }
+
+  const balanceDue = Math.max(0, totalAmount - paidAmount);
+  const explicitOnline = Math.max(0, Number(b.onlinePaidAmount || 0) || 0);
+  const onlinePaidAmount = explicitOnline > 0 ? Math.min(totalAmount, explicitOnline) : paidAmount;
+  const isSettled = (totalAmount > 0 && balanceDue <= 0) || payStat === 'paid' || payStat === 'settled';
+
+  return { totalAmount, paidAmount, balanceDue, onlinePaidAmount, isSettled };
+}
+
 export default {
   stripProtectedFields,
-  whitelistFields
+  whitelistFields,
+  resolveBookingFinancials
 };

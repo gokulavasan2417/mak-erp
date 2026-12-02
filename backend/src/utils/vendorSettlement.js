@@ -42,13 +42,13 @@ export function computeVendorSettlement(booking, payoutPctOverride = null) {
     Number(booking.totalAmount || booking.pricing || booking.totalFare || booking.fare || 0)
   );
 
-  let onlinePaidAmount = Number(
-    booking.onlinePaidAmount ??
-      booking.advancePaid ??
-      booking.amountPaid ??
-      booking.advancePayment ??
-      0
+  const explicitOnline = Number(booking.onlinePaidAmount || 0);
+  const fallbackPaid = Math.max(
+    Number(booking.advancePaid || 0),
+    Number(booking.amountPaid || 0),
+    Number(booking.advancePayment || 0)
   );
+  let onlinePaidAmount = explicitOnline > 0 ? explicitOnline : fallbackPaid;
 
   const payOpt = String(booking.paymentOption || booking.paymentType || '').toLowerCase();
   const payStat = String(booking.paymentStatus || '').toLowerCase();

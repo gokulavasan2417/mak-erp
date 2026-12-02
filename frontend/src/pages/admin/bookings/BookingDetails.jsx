@@ -51,6 +51,7 @@ import { useToast } from '../../../context/ToastContext';
 import { bookingService } from '../../../services';
 import { formatDateDMY } from '../../../utils/dateUtils';
 import { computeVendorSettlement } from '../../../utils/vendorSettlement';
+import { resolveBookingFinancials } from '../../../utils/formatters';
 
 export function BookingDetails() {
   const { id } = useParams();
@@ -771,12 +772,7 @@ export function BookingDetails() {
 
         {/* Pricing Summary Box */}
         {(() => {
-          const effectiveTotal = Number(booking.totalAmount || booking.pricing || booking.totalFare || booking.fare || 0);
-          const effectiveAdv = Math.max(0, Number(booking.advancePaid || 0));
-          const effectiveBal = booking.balanceAmount !== undefined && booking.balanceAmount !== null && !isNaN(Number(booking.balanceAmount))
-            ? Math.max(0, Number(booking.balanceAmount))
-            : Math.max(0, effectiveTotal - effectiveAdv);
-          const isSettled = effectiveBal <= 0 && effectiveTotal > 0;
+          const { totalAmount: effectiveTotal, paidAmount: effectiveAdv, balanceDue: effectiveBal, isSettled } = resolveBookingFinancials(booking);
 
           return (
             <div

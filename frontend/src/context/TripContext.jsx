@@ -106,13 +106,10 @@ export function sanitizeBookingCategory(cat, booking) {
 // Normalize and migrate initial bookings to canonical format
 function cleanInitialBookings() {
   return initialBookings.map((b) => {
-    const total = parseFloat(b.totalAmount || b.pricing || b.fare || 0) || 0;
-    const adv = parseFloat(b.amountPaid !== undefined ? b.amountPaid : (b.advancePaid || 0)) || 0;
-    const bal = b.balanceAmount !== undefined && b.balanceAmount !== null && !isNaN(Number(b.balanceAmount))
-      ? parseFloat(b.balanceAmount)
-      : (b.balanceDue !== undefined && b.balanceDue !== null && !isNaN(Number(b.balanceDue))
-          ? parseFloat(b.balanceDue)
-          : Math.max(0, total - adv));
+    const total = parseFloat(b.totalAmount || b.pricing || b.totalFare || b.fare || 0) || 0;
+    const rawAdv = Math.max(0, parseFloat(b.advancePaid || 0) || 0, parseFloat(b.amountPaid || 0) || 0, parseFloat(b.advancePayment || 0) || 0);
+    const adv = total > 0 ? Math.min(total, rawAdv) : rawAdv;
+    const bal = Math.max(0, total - adv);
     const timeline = Array.isArray(b.assignmentTimeline)
       ? b.assignmentTimeline
       : Array.isArray(b.history)
@@ -411,19 +408,11 @@ export function TripProvider({ children }) {
 
               // REMOTE MONGODB ATLAS AMOUNTS ARE AUTHORITATIVE OVER STALE LOCAL CACHE
               const tot = parseFloat(remote.totalAmount || remote.pricing || remote.fare || remote.totalFare || local?.totalAmount || local?.pricing || 0) || 0;
-              const remotePaid = remote.amountPaid !== undefined && remote.amountPaid !== null ? remote.amountPaid : remote.advancePaid;
-              const localPaid = local?.amountPaid !== undefined ? local.amountPaid : local?.advancePaid;
-              const adv = parseFloat(remotePaid !== undefined && remotePaid !== null ? remotePaid : (localPaid || 0)) || 0;
-
-              const remoteBal = remote.balanceDue !== undefined && remote.balanceDue !== null
-                ? remote.balanceDue
-                : (remote.balanceAmount !== undefined && remote.balanceAmount !== null ? remote.balanceAmount : undefined);
-              const localBal = local?.balanceAmount !== undefined && local?.balanceAmount !== null
-                ? local.balanceAmount
-                : local?.balanceDue;
-              const bal = remoteBal !== undefined
-                ? parseFloat(remoteBal)
-                : (localBal !== undefined ? parseFloat(localBal) : Math.max(0, tot - adv));
+              const remotePaid = Math.max(0, parseFloat(remote.advancePaid || 0) || 0, parseFloat(remote.amountPaid || 0) || 0, parseFloat(remote.advancePayment || 0) || 0);
+              const localPaid = Math.max(0, parseFloat(local?.advancePaid || 0) || 0, parseFloat(local?.amountPaid || 0) || 0, parseFloat(local?.advancePayment || 0) || 0);
+              const rawAdv = remotePaid > 0 ? remotePaid : (remote.advancePaid !== undefined || remote.amountPaid !== undefined ? remotePaid : localPaid);
+              const adv = tot > 0 ? Math.min(tot, rawAdv) : rawAdv;
+              const bal = Math.max(0, tot - adv);
 
               const rawPayStatus = String(remote.paymentStatus || local?.paymentStatus || '').trim().toLowerCase();
               const isSettled = (tot > 0 && bal <= 0) || rawPayStatus === 'paid';
@@ -696,13 +685,10 @@ export function TripProvider({ children }) {
       const combined = [...stored, ...missing];
       return combined.map((b) => {
         const cleanCat = sanitizeBookingCategory(b.bookingCategory || b.category || b.bookingType, b);
-        const tot = parseFloat(b.totalAmount || b.pricing || b.fare || 0) || 0;
-        const adv = parseFloat(b.amountPaid !== undefined ? b.amountPaid : (b.advancePaid || 0)) || 0;
-        const bal = b.balanceAmount !== undefined && b.balanceAmount !== null && !isNaN(Number(b.balanceAmount))
-          ? parseFloat(b.balanceAmount)
-          : (b.balanceDue !== undefined && b.balanceDue !== null && !isNaN(Number(b.balanceDue))
-              ? parseFloat(b.balanceDue)
-              : Math.max(0, tot - adv));
+        const tot = parseFloat(b.totalAmount || b.pricing || b.totalFare || b.fare || 0) || 0;
+        const rawAdv = Math.max(0, parseFloat(b.advancePaid || 0) || 0, parseFloat(b.amountPaid || 0) || 0, parseFloat(b.advancePayment || 0) || 0);
+        const adv = tot > 0 ? Math.min(tot, rawAdv) : rawAdv;
+        const bal = Math.max(0, tot - adv);
         const rawPayStatus = String(b.paymentStatus || '').trim().toLowerCase();
         const isSettled = (tot > 0 && bal <= 0) || rawPayStatus === 'paid';
         const canonicalPayStatus = isSettled ? 'Paid' : adv > 0 ? 'Partial' : 'Pending';

@@ -16,6 +16,7 @@ import {
 } from '../models/index.js';
 import { generateReportPdfBuffer } from '../services/pdfService.js';
 import { generateReportExcelBuffer } from '../services/excelService.js';
+import { resolveBookingFinancials } from '../utils/fieldHelper.js';
 import { buildTenantQuery } from '../middleware/tenantMiddleware.js';
 
 /**
@@ -394,8 +395,9 @@ export const reportController = {
 
       for (const b of completedBookings) {
         const ref = b.refId || b.bookingNumber;
-        const total = Number(b.totalFare || b.fare || 0);
-        const paid = Number(b.advancePaid || b.advancePayment || 0) + (paymentMap[ref] || 0);
+        const fin = resolveBookingFinancials(b);
+        const total = fin.totalAmount;
+        const paid = fin.paidAmount + (paymentMap[ref] || 0);
         const balance = Math.max(0, total - paid);
 
         if (balance > 0) {

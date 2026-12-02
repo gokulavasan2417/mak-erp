@@ -204,11 +204,28 @@ bookingSchema.pre('save', function (next) {
     if (!this.email) this.email = email;
     if (!this.customerEmail) this.customerEmail = email;
   }
-  if (!this.advancePaid && this.advancePayment) {
-    this.advancePaid = this.advancePayment;
+  const canonicalTotal = Math.max(0, Number(this.totalAmount || this.pricing || this.totalFare || this.fare || 0) || 0);
+  const canonicalPaid = Math.max(
+    0,
+    Number(this.advancePaid || 0) || 0,
+    Number(this.amountPaid || 0) || 0,
+    Number(this.advancePayment || 0) || 0
+  );
+  const clampedPaid = canonicalTotal > 0 ? Math.min(canonicalTotal, canonicalPaid) : canonicalPaid;
+  this.advancePaid = clampedPaid;
+  this.advancePayment = clampedPaid;
+  this.amountPaid = clampedPaid;
+  if (canonicalTotal > 0) {
+    this.totalAmount = canonicalTotal;
+    this.totalFare = canonicalTotal;
+    this.pricing = canonicalTotal;
+    this.fare = canonicalTotal;
   }
-  if (!this.advancePayment && this.advancePaid) {
-    this.advancePayment = this.advancePaid;
+  const canonicalBal = Math.max(0, canonicalTotal - clampedPaid);
+  this.balanceDue = canonicalBal;
+  this.balanceAmount = canonicalBal;
+  if ((!this.onlinePaidAmount || this.onlinePaidAmount === 0) && clampedPaid > 0) {
+    this.onlinePaidAmount = clampedPaid;
   }
   if (typeof next === 'function') next();
 });
