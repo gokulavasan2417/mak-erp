@@ -27,7 +27,81 @@ import { vendorDriverStatuses } from '../../../data/vendorPortalData';
 
 export function DriverList() {
   const navigate = useNavigate();
-  const { drivers, deleteDriver } = useVendorData();
+  const { drivers, updateDriver, deleteDriver } = useVendorData();
+
+  const handleToggleAvailability = (e, drv) => {
+    e.stopPropagation();
+    if (drv.status === 'On Trip') return;
+    const isAvailable = drv.status === 'Available' || drv.dutyStatus === 'Available';
+    const nextStatus = isAvailable ? 'On Leave' : 'Available';
+    const nextDuty = isAvailable ? 'Off Duty' : 'Available';
+    updateDriver(drv.id || drv._id, {
+      status: nextStatus,
+      dutyStatus: nextDuty,
+      isAvailable: !isAvailable,
+    });
+  };
+
+  const renderAvailabilityToggle = (drv) => {
+    const isOnTrip = drv.status === 'On Trip';
+    const isAvailable = !isOnTrip && (drv.status === 'Available' || drv.dutyStatus === 'Available');
+    return (
+      <button
+        type="button"
+        onClick={(e) => handleToggleAvailability(e, drv)}
+        disabled={isOnTrip}
+        title={isOnTrip ? 'Driver is currently on a trip' : isAvailable ? 'Mark Unavailable' : 'Mark Available'}
+        aria-label={isAvailable ? 'Mark driver unavailable' : 'Mark driver available'}
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: '0.4rem',
+          padding: '0.2rem 0.45rem',
+          borderRadius: '999px',
+          border: `1px solid ${isAvailable ? '#bbf7d0' : '#e2e8f0'}`,
+          backgroundColor: isAvailable ? '#f0fdf4' : '#f8fafc',
+          cursor: isOnTrip ? 'not-allowed' : 'pointer',
+          opacity: isOnTrip ? 0.55 : 1,
+          transition: 'all 0.15s ease',
+        }}
+      >
+        <span
+          style={{
+            fontSize: '0.7rem',
+            fontWeight: 700,
+            color: isAvailable ? '#15803d' : '#64748b',
+          }}
+        >
+          {isOnTrip ? 'On Trip' : isAvailable ? 'Available' : 'Unavailable'}
+        </span>
+        <span
+          style={{
+            width: '28px',
+            height: '16px',
+            borderRadius: '999px',
+            backgroundColor: isAvailable ? '#10b981' : '#cbd5e1',
+            position: 'relative',
+            display: 'inline-block',
+            transition: 'background-color 0.15s ease',
+          }}
+        >
+          <span
+            style={{
+              position: 'absolute',
+              top: '2px',
+              left: isAvailable ? '14px' : '2px',
+              width: '12px',
+              height: '12px',
+              borderRadius: '50%',
+              backgroundColor: '#ffffff',
+              boxShadow: '0 1px 2px rgba(0,0,0,0.2)',
+              transition: 'left 0.15s ease',
+            }}
+          />
+        </span>
+      </button>
+    );
+  };
 
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedStatus, setSelectedStatus] = useState('All Statuses');
@@ -229,7 +303,7 @@ export function DriverList() {
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', backgroundColor: '#fef9c3', color: '#a16207', padding: '0.2rem 0.5rem', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 700 }}>
                       <Star size={13} fill="#a16207" /> {drv.rating} Rating
                     </div>
-                    <StatusBadge status={drv.status} />
+                    {renderAvailabilityToggle(drv)}
                   </div>
 
                   {/* Driver Identity */}
@@ -355,7 +429,10 @@ export function DriverList() {
                       {d.assignedVehicleReg || 'Pool'}
                     </td>
                     <td style={{ padding: '0.875rem 1rem' }}>
-                      <StatusBadge status={d.status} />
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                            <StatusBadge status={d.status} />
+                            {renderAvailabilityToggle(d)}
+                          </div>
                     </td>
                     <td style={{ padding: '0.875rem 1rem', textAlign: 'right' }}>
                       <div style={{ display: 'inline-flex', gap: '0.35rem' }}>
