@@ -229,6 +229,9 @@ export function VendorDataProvider({ children }) {
           paymentStatus: stl.settlementStatus,
           bookingStatus: b.bookingStatus,
           tripStatus: b.tripStatus,
+          refundStatus: b.refundStatus || '',
+          refundAmount: b.refundAmount || 0,
+          isCancelled: String(b.bookingStatus || '').toLowerCase() === 'cancelled' || String(b.tripStatus || '').toLowerCase() === 'cancelled',
           assignedAt: b.createdAt
         };
       });
@@ -693,8 +696,8 @@ export function VendorDataProvider({ children }) {
   const pendingRequestsCount = bookingRequests.filter((r) => r.status === 'Pending').length;
   const confirmedBookingsCount = bookings.filter((b) => b.bookingStatus === 'Confirmed').length;
   const completedTripsCount = trips.filter((t) => t.status === 'Completed').length;
-  const pendingPaymentsAmount = bookings.reduce((sum, b) => sum + (b.remainingAmount || 0), 0);
-  const totalRevenueAmount = bookings.reduce((sum, b) => sum + (b.vendorPayable || 0), 0);
+  const pendingPaymentsAmount = bookings.filter((b) => !b.isCancelled).reduce((sum, b) => sum + (b.remainingAmount || 0), 0);
+  const totalRevenueAmount = bookings.filter((b) => !b.isCancelled).reduce((sum, b) => sum + (b.vendorPayable || 0), 0);
   const totalOutstandingAmount = invoices
     .filter((inv) => inv.status === 'Pending')
     .reduce((sum, inv) => sum + (inv.balanceDue || 0), 0);
