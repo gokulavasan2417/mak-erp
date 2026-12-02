@@ -539,6 +539,22 @@ export const bookingController = {
         return res.status(404).json({ status: 'error', message: 'Booking not found' });
       }
 
+      if (String(req.user?.role || '').toLowerCase() === 'vendor') {
+        const vendorAliases = new Set(
+          [req.user?.vendorId, req.user?.id, req.user?._id]
+            .filter(Boolean)
+            .map((v) => String(v).toUpperCase())
+        );
+        const bkVendorId = String(existingBooking.assignedVendorId || existingBooking.vendorId || '').toUpperCase();
+        if (!bkVendorId || !vendorAliases.has(bkVendorId)) {
+          return res.status(403).json({
+            status: 'error',
+            code: 'FORBIDDEN_VENDOR_BOOKING',
+            message: 'You can only assign drivers to bookings allocated to your agency.'
+          });
+        }
+      }
+
       const bookingTenantId = existingBooking.tenantId || tenantId;
 
       // Whitelist editable fields (protect tenantId, refId, bookingNumber, payments)

@@ -2662,6 +2662,8 @@ export function TripProvider({ children }) {
       }
     } catch (err) {
       console.warn('[TripContext] Server assign sync error:', err.message);
+      toast.error(err?.response?.data?.message || err.message || 'Failed to assign driver on server');
+      return false;
     }
 
     // 3. Push Priority Notification to Admin

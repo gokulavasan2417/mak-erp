@@ -16,7 +16,7 @@ router.get('/', bookingController.getAll);
 router.get('/:id/invoice/pdf', financeController.downloadInvoicePdf);
 router.get('/:id', bookingController.getById);
 router.put('/:id', bookingController.update);
-router.post('/:id/assign', requirePermission('trips.assign'), bookingController.assign);
+router.post('/:id/assign', requirePermission('trips.assign', 'trips.vendor'), bookingController.assign);
 router.post('/:id/assign-vendor', requirePermission('trips.assign'), bookingController.assignVendor);
 router.post('/:id/settle-vendor', requirePermission('trips.assign'), bookingController.settleVendorCommission);
 router.post('/:id/cancel', requirePermission('bookings.delete'), bookingController.cancel);

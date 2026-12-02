@@ -25,16 +25,17 @@ export function BookingDetails() {
   const navigate = useNavigate();
   const { bookings, drivers, allocateBookingDriver } = useVendorData();
 
-  const booking = bookings.find((b) => b.id === id) || bookings[0];
+  const booking = bookings.find((b) => b.id === id || b.bookingNumber === id || b._id === id) || bookings[0];
   const [selectedDriverId, setSelectedDriverId] = useState('');
   const [assigningDriver, setAssigningDriver] = useState(false);
 
+  const getDriverKey = (d) => String(d?.id || d?._id || d?.driverId || '');
   const bStatLower = String(booking?.bookingStatus || '').toLowerCase();
   const tStatLower = String(booking?.tripStatus || '').toLowerCase();
   const isClosedTrip = ['completed', 'cancelled', 'rejected'].includes(bStatLower) || ['completed', 'cancelled'].includes(tStatLower);
   const availableDrivers = (drivers || []).filter((d) => d.status !== 'On Leave' && d.status !== 'Inactive');
   const selectableDrivers = availableDrivers.length > 0 ? availableDrivers : (drivers || []);
-  const activeDriverId = selectedDriverId || booking?.driverId || selectableDrivers[0]?.id || '';
+  const activeDriverId = selectedDriverId || booking?.driverId || getDriverKey(selectableDrivers[0]);
 
   const handleAssignDriver = async () => {
     if (!booking || !activeDriverId) return;
@@ -234,7 +235,7 @@ export function BookingDetails() {
                         }}
                       >
                         {selectableDrivers.map((d) => (
-                          <option key={d.id} value={d.id}>
+                          <option key={getDriverKey(d)} value={getDriverKey(d)}>
                             {d.name || d.fullName} ({d.phone || 'No phone'}) — {d.status || 'Available'}
                           </option>
                         ))}

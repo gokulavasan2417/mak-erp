@@ -355,7 +355,8 @@ export const requireRole = (...roles) => {
 /**
  * Permission-Based Access Control Middleware
  */
-export const requirePermission = (permission) => {
+export const requirePermission = (...permissions) => {
+  const allowed = permissions.flat().filter(Boolean);
   return (req, res, next) => {
     if (!req.user) {
       return res.status(401).json({
@@ -365,11 +366,11 @@ export const requirePermission = (permission) => {
       });
     }
 
-    if (!hasPermission(req.user, permission)) {
+    if (!allowed.some((perm) => hasPermission(req.user, perm))) {
       return res.status(403).json({
         status: 'error',
         code: 'FORBIDDEN_INSUFFICIENT_PERMISSIONS',
-        message: `Access denied: Missing required permission "${permission}".`
+        message: `Access denied: Missing required permission "${allowed.join(' or ')}".`
       });
     }
 
