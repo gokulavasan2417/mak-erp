@@ -200,6 +200,7 @@ export function VendorDataProvider({ children }) {
           customerPhone: b.customerPhone || b.mobileNumber || b.phone || '',
           bookingCategory: b.bookingCategory,
           travelDate: b.journeyDate,
+          journeyTime: b.journeyTime || '',
           travelEndDate: b.returnDate,
           pickupLocation: b.pickupLocation,
           dropLocation: b.destination,

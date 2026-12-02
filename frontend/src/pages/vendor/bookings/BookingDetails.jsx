@@ -117,6 +117,10 @@ export function BookingDetails() {
                 <Calendar size={14} color="#2C3480" />
                 <span>Start Date: <strong>{formatDateDMY(booking.travelDate)}</strong></span>
               </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                <Clock size={14} color="#2C3480" />
+                <span>Depart Time: <strong>{booking.journeyTime || 'Not specified'}</strong></span>
+              </div>
               {booking.travelEndDate && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                   <Calendar size={14} color="#2C3480" />

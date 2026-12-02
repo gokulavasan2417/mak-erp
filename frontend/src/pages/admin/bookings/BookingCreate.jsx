@@ -173,7 +173,7 @@ export function BookingCreate() {
   const [passengerCount, setPassengerCount] = useState(4);
 
   // Financials & Payment Options
-  const [bookingAmount, setBookingAmount] = useState(18000);
+  const [bookingAmount, setBookingAmount] = useState(0);
   const [additionalCharges, setAdditionalCharges] = useState(1000);
   const [paymentOption, setPaymentOption] = useState('partial_advance'); // 'pay_on_departure' | 'partial_advance' | 'fully_paid'
   const [advancePaid, setAdvancePaid] = useState(5000);

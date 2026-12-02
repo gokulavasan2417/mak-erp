@@ -737,34 +737,45 @@ export const bookingController = {
             });
           }
         } else {
-        if (v.isActive === false || ['Maintenance', 'Unavailable', 'Inactive'].includes(v.status)) {
-          return res.status(400).json({
-            status: 'error',
-            code: 'VEHICLE_NOT_AVAILABLE',
-            message: `Vehicle ${v.model || v.name} (${v.regNo || v.numberPlate}) is currently marked as '${v.status}' and cannot be assigned to trips.`
-          });
-        }
+        const existingVehIds = new Set(
+          [existingBooking.vehicleId, existingBooking.assignedVehicle?.id, existingBooking.assignedVehicle?.regNo]
+            .filter(Boolean)
+            .map((x) => String(x).toUpperCase())
+        );
+        const isSameAssignedVehicle = [v.id, v.regNo, v.numberPlate, v._id?.toString()]
+          .filter(Boolean)
+          .some((x) => existingVehIds.has(String(x).toUpperCase()));
 
-        // OVERLAP PREVENTION: Check if vehicle has another active trip overlapping [tripStartDate, tripEndDate]
-        if (tripStartDate) {
-          const vehicleOverlap = await Booking.findOne({
-            ...buildTenantQuery(bookingTenantId),
-            _id: { $ne: existingBooking._id },
-            vehicleId: v.regNo || v.id,
-            status: { $nin: ['Cancelled', 'Trip Completed', 'Completed'] },
-            tripStatus: { $nin: ['Cancelled', 'Trip Completed', 'Completed'] },
-            $or: [
-              { travelDate: { $lte: tripEndDate }, returnDate: { $gte: tripStartDate } },
-              { travelDate: { $gte: tripStartDate, $lte: tripEndDate } }
-            ]
-          }).lean();
-
-          if (vehicleOverlap) {
-            return res.status(409).json({
+        if (!isSameAssignedVehicle) {
+          if (v.isActive === false || ['Maintenance', 'Unavailable', 'Inactive'].includes(v.status)) {
+            return res.status(400).json({
               status: 'error',
-              code: 'VEHICLE_OVERLAP_CONFLICT',
-              message: `Vehicle ${v.model || v.name} (${v.regNo}) is already dispatched on Booking #${vehicleOverlap.bookingNumber || vehicleOverlap.refId} between ${vehicleOverlap.travelDate} and ${vehicleOverlap.returnDate || vehicleOverlap.travelDate}.`
+              code: 'VEHICLE_NOT_AVAILABLE',
+              message: `Vehicle ${v.model || v.name} (${v.regNo || v.numberPlate}) is currently marked as '${v.status}' and cannot be assigned to trips.`
             });
+          }
+
+          // OVERLAP PREVENTION: Check if vehicle has another active trip overlapping [tripStartDate, tripEndDate]
+          if (tripStartDate) {
+            const vehicleOverlap = await Booking.findOne({
+              ...buildTenantQuery(bookingTenantId),
+              _id: { $ne: existingBooking._id },
+              vehicleId: v.regNo || v.id,
+              status: { $nin: ['Cancelled', 'Trip Completed', 'Completed'] },
+              tripStatus: { $nin: ['Cancelled', 'Trip Completed', 'Completed'] },
+              $or: [
+                { travelDate: { $lte: tripEndDate }, returnDate: { $gte: tripStartDate } },
+                { travelDate: { $gte: tripStartDate, $lte: tripEndDate } }
+              ]
+            }).lean();
+
+            if (vehicleOverlap) {
+              return res.status(409).json({
+                status: 'error',
+                code: 'VEHICLE_OVERLAP_CONFLICT',
+                message: `Vehicle ${v.model || v.name} (${v.regNo}) is already dispatched on Booking #${vehicleOverlap.bookingNumber || vehicleOverlap.refId} between ${vehicleOverlap.travelDate} and ${vehicleOverlap.returnDate || vehicleOverlap.travelDate}.`
+              });
+            }
           }
         }
 
