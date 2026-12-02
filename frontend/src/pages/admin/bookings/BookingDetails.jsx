@@ -1560,7 +1560,8 @@ export function BookingDetails() {
         </div>
       </div>
 
-      {/* SECTION 11: DEDICATED TRIP EXPENSES SECTION */}
+      {/* SECTION 11: DEDICATED TRIP EXPENSES SECTION (Company vehicles only) */}
+      {!(activeVehicle?.isVendorVehicle || activeVehicle?.vendorId || activeVehicle?.ownership === 'Vendor Attached' || activeVehicle?.ownership === 'Vendor Owned' || booking.assignedVendorId) && (
       <Card>
         <CardHeader
           title="Trip Expenses & Driver Reimbursements"
@@ -1705,6 +1706,7 @@ export function BookingDetails() {
           )}
         </CardBody>
       </Card>
+      )}
 
       {/* MODAL 1: Driver Assignment & Reassignment Modal */}
       <Modal
