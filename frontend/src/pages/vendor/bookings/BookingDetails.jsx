@@ -1,5 +1,5 @@
 // MAK Tours & Travels ERP - Vendor Booking Manifest Details Page
-import React from 'react';
+import React, { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   Calendar,
@@ -23,9 +23,28 @@ import { formatDateDMY } from '../../../utils/dateUtils';
 export function BookingDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { bookings } = useVendorData();
+  const { bookings, drivers, allocateBookingDriver } = useVendorData();
 
   const booking = bookings.find((b) => b.id === id) || bookings[0];
+  const [selectedDriverId, setSelectedDriverId] = useState('');
+  const [assigningDriver, setAssigningDriver] = useState(false);
+
+  const bStatLower = String(booking?.bookingStatus || '').toLowerCase();
+  const tStatLower = String(booking?.tripStatus || '').toLowerCase();
+  const isClosedTrip = ['completed', 'cancelled', 'rejected'].includes(bStatLower) || ['completed', 'cancelled'].includes(tStatLower);
+  const availableDrivers = (drivers || []).filter((d) => d.status !== 'On Leave' && d.status !== 'Inactive');
+  const selectableDrivers = availableDrivers.length > 0 ? availableDrivers : (drivers || []);
+  const activeDriverId = selectedDriverId || booking?.driverId || selectableDrivers[0]?.id || '';
+
+  const handleAssignDriver = async () => {
+    if (!booking || !activeDriverId) return;
+    setAssigningDriver(true);
+    try {
+      await allocateBookingDriver(booking.id, activeDriverId, booking.vehicleId);
+    } finally {
+      setAssigningDriver(false);
+    }
+  };
 
   if (!booking) {
     return (
@@ -181,22 +200,58 @@ export function BookingDetails() {
               <div style={{ fontSize: '0.8rem', color: '#2C3480', fontWeight: 600, marginTop: '0.2rem' }}>
                 Driver: {booking.driverName || 'Pending Selection'}
               </div>
-              {booking.driverAssignmentStatus === 'Awaiting Vendor Allocation' ? (
-                <div style={{ marginTop: '0.5rem' }}>
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    style={{ backgroundColor: '#2C3480', fontWeight: 700 }}
-                    onClick={() => navigate('/vendor/booking-requests')}
-                  >
-                    Select Driver &amp; Confirm to Admin →
-                  </Button>
-                </div>
-              ) : booking.driverAssignmentStatus === 'Pending Admin Confirmation' ? (
-                <div style={{ fontSize: '0.72rem', color: '#d97706', fontWeight: 600, marginTop: '0.2rem' }}>
+              {booking.driverAssignmentStatus === 'Pending Admin Confirmation' && (
+                <div style={{ fontSize: '0.72rem', color: '#d97706', fontWeight: 600, marginTop: '0.25rem' }}>
                   ⏳ Driver confirmed by you — awaiting Admin final confirmation.
                 </div>
-              ) : null}
+              )}
+
+              {!isClosedTrip && (
+                <div style={{ marginTop: '0.75rem', paddingTop: '0.75rem', borderTop: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                  <label style={{ fontSize: '0.75rem', fontWeight: 700, color: '#334155' }}>
+                    {booking.driverId ? 'Reassign Driver' : 'Assign Driver to This Trip'}
+                  </label>
+                  {selectableDrivers.length === 0 ? (
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+                      <span style={{ fontSize: '0.78rem', color: '#dc2626' }}>No available drivers found.</span>
+                      <Button variant="outline" size="sm" onClick={() => navigate('/vendor/drivers/new')}>
+                        + Add Driver
+                      </Button>
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                      <select
+                        value={activeDriverId}
+                        onChange={(e) => setSelectedDriverId(e.target.value)}
+                        style={{
+                          flex: '1 1 200px',
+                          padding: '0.45rem 0.65rem',
+                          borderRadius: '8px',
+                          border: '1px solid #cbd5e1',
+                          backgroundColor: '#ffffff',
+                          fontSize: '0.82rem',
+                          color: '#0f172a',
+                        }}
+                      >
+                        {selectableDrivers.map((d) => (
+                          <option key={d.id} value={d.id}>
+                            {d.name || d.fullName} ({d.phone || 'No phone'}) — {d.status || 'Available'}
+                          </option>
+                        ))}
+                      </select>
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        style={{ backgroundColor: '#2C3480', fontWeight: 700 }}
+                        disabled={assigningDriver || !activeDriverId}
+                        onClick={handleAssignDriver}
+                      >
+                        {assigningDriver ? 'Assigning...' : booking.driverId ? 'Update Driver' : 'Assign Driver'}
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </CardBody>
         </Card>

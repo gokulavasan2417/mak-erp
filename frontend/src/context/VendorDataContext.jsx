@@ -530,6 +530,34 @@ export function VendorDataProvider({ children }) {
     return ok;
   };
 
+  const allocateBookingDriver = async (bookingId, driverId, vehicleId) => {
+    const assignedVeh = vehicles.find((v) => v.id === vehicleId || v._id === vehicleId) || vehicles[0];
+    const assignedDrv = drivers.find((d) => d.id === driverId || d.driverId === driverId || d._id === driverId);
+    if (!assignedDrv) {
+      toast.error('Please select a driver to assign');
+      return false;
+    }
+
+    if (tripCtx && tripCtx.allocateDriverAndVehicleByVendor) {
+      const ok = await tripCtx.allocateDriverAndVehicleByVendor(
+        bookingId,
+        assignedDrv.id,
+        assignedVeh?.id || vehicleId,
+        {
+          driverObj: assignedDrv,
+          driverName: assignedDrv.name || assignedDrv.fullName,
+          driverPhone: assignedDrv.phone,
+          licenseNumber: assignedDrv.licenseNumber,
+        }
+      );
+      if (ok !== false) {
+        logActivity('Driver Assigned', `Assigned driver ${assignedDrv.name || assignedDrv.fullName} to #${bookingId}`);
+      }
+      return ok;
+    }
+    return false;
+  };
+
   const acceptBookingRequest = async (requestId, vehicleId, driverId) => {
     const req = bookingRequests.find((r) => r.id === requestId);
     if (!req) return;
@@ -677,6 +705,7 @@ export function VendorDataProvider({ children }) {
     updateDriver,
     deleteDriver,
     bookingRequests,
+    allocateBookingDriver,
     acceptBookingRequest,
     rejectBookingRequest,
     bookings,
