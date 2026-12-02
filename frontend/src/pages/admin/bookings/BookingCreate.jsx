@@ -279,16 +279,28 @@ export function BookingCreate() {
       (isVendorVehicle ? 0 : Number(driverCompensationAmount || 0))
   );
 
+  const getVehicleSeats = (v) => {
+    const raw = v?.passengers ?? v?.seating ?? v?.seats ?? v?.capacity ?? 0;
+    const match = String(raw).match(/\d+/);
+    return match ? parseInt(match[0], 10) : 0;
+  };
+
   const { companyVehicles, vendorVehicles } = useMemo(() => {
-    const activeList = (vehicles || []).filter(
-      (v) =>
-        v &&
-        v.isDeleted !== true &&
-        v.status !== 'Pending Approval' &&
-        v.approvalStatus !== 'Pending Approval' &&
-        v.status !== 'Rejected' &&
-        v.approvalStatus !== 'Rejected'
-    );
+    const reqPax = Math.max(1, parseInt(passengerCount, 10) || 1);
+    const activeList = (vehicles || []).filter((v) => {
+      if (
+        !v ||
+        v.isDeleted === true ||
+        v.status === 'Pending Approval' ||
+        v.approvalStatus === 'Pending Approval' ||
+        v.status === 'Rejected' ||
+        v.approvalStatus === 'Rejected'
+      ) {
+        return false;
+      }
+      const seats = getVehicleSeats(v);
+      return seats === 0 || seats >= reqPax;
+    });
     const sortByAvailability = (a, b) => {
       const rank = (s) => (s === 'Available' ? 0 : s === 'Reserved' ? 1 : 2);
       const ra = rank(a.status);
@@ -306,7 +318,7 @@ export function BookingCreate() {
     company.sort(sortByAvailability);
     vendor.sort(sortByAvailability);
     return { companyVehicles: company, vendorVehicles: vendor };
-  }, [vehicles]);
+  }, [vehicles, passengerCount]);
   const selectedVehicleRatePerKm = Number(selectedVehicle?.ratePerKm || selectedVehicle?.pricePerKm || 0);
 
   // Recalculate Base Booking Amount & Vendor Payable whenever distanceKm or vehicle rate changes
@@ -970,21 +982,51 @@ export function BookingCreate() {
                 <label style={{ display: 'block', fontSize: '0.8125rem', fontWeight: 600, marginBottom: '0.375rem' }}>
                   Departure Pickup Time *
                 </label>
-                <input
-                  type="text"
-                  required
-                  value={journeyTime}
-                  onChange={(e) => setJourneyTime(e.target.value)}
-                  placeholder="e.g. 06:00 AM"
-                  style={{
-                    width: '100%',
-                    padding: '0.625rem 0.75rem',
-                    fontSize: '0.8125rem',
-                    borderRadius: '8px',
-                    border: '1px solid var(--border-medium, #cbd5e1)',
-                    boxSizing: 'border-box'
-                  }}
-                />
+                {(() => {
+                  const timeMatch = String(journeyTime || '06:00 AM').trim().match(/^(\d{1,2}:\d{2})\s*(AM|PM)?$/i);
+                  const hhmm = timeMatch ? timeMatch[1] : String(journeyTime || '06:00').replace(/\s*(AM|PM)/i, '').trim() || '06:00';
+                  const period = timeMatch && timeMatch[2] ? timeMatch[2].toUpperCase() : (String(journeyTime).toUpperCase().includes('PM') ? 'PM' : 'AM');
+                  return (
+                    <div style={{ display: 'flex', gap: '0.5rem' }}>
+                      <input
+                        type="text"
+                        required
+                        value={hhmm}
+                        onChange={(e) => {
+                          const clean = e.target.value.replace(/[^0-9:]/g, '').slice(0, 5);
+                          setJourneyTime(`${clean} ${period}`);
+                        }}
+                        placeholder="06:00"
+                        style={{
+                          flex: 1,
+                          padding: '0.625rem 0.75rem',
+                          fontSize: '0.8125rem',
+                          borderRadius: '8px',
+                          border: '1px solid var(--border-medium, #cbd5e1)',
+                          boxSizing: 'border-box'
+                        }}
+                      />
+                      <select
+                        value={period}
+                        onChange={(e) => setJourneyTime(`${hhmm || '06:00'} ${e.target.value}`)}
+                        aria-label="AM or PM"
+                        style={{
+                          width: '84px',
+                          padding: '0.625rem 0.5rem',
+                          fontSize: '0.8125rem',
+                          fontWeight: 700,
+                          borderRadius: '8px',
+                          border: '1px solid var(--border-medium, #cbd5e1)',
+                          backgroundColor: '#ffffff',
+                          color: '#0f172a'
+                        }}
+                      >
+                        <option value="AM">AM</option>
+                        <option value="PM">PM</option>
+                      </select>
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Conditional: Return Date (ONLY for Round Trip) */}
@@ -1123,7 +1165,7 @@ export function BookingCreate() {
                         const vehVal = v.id || v._id || v.regNo;
                         return (
                           <option key={vehVal} value={vehVal}>
-                            {v.brand} {v.model || v.name} ({v.regNo || v.numberPlate}) — {v.status}
+                            {v.brand} {v.model || v.name} ({v.regNo || v.numberPlate}){getVehicleSeats(v) > 0 ? ` • ${getVehicleSeats(v)} Seats` : ''} — {v.status}
                           </option>
                         );
                       })}
@@ -1135,7 +1177,7 @@ export function BookingCreate() {
                         const vehVal = v.id || v._id || v.regNo;
                         return (
                           <option key={vehVal} value={vehVal}>
-                            {v.brand} {v.model || v.name} ({v.regNo || v.numberPlate}) • {v.vendorName || 'Partner'} — {v.status}
+                            {v.brand} {v.model || v.name} ({v.regNo || v.numberPlate}){getVehicleSeats(v) > 0 ? ` • ${getVehicleSeats(v)} Seats` : ''} • {v.vendorName || 'Partner'} — {v.status}
                           </option>
                         );
                       })}

@@ -2578,7 +2578,10 @@ export function TripProvider({ children }) {
       return false;
     }
 
-    const veh = vehicles.find((v) => v.id === vehicleId) || booking.assignedVehicle;
+    const vehKey = String(vehicleId || '').trim().toUpperCase();
+    const veh = vehicles.find((v) =>
+      [v.id, v._id, v.regNo, v.numberPlate].filter(Boolean).some((x) => String(x).trim().toUpperCase() === vehKey)
+    ) || booking.assignedVehicle;
     const vName = veh ? `${veh.brand || ''} ${veh.model || veh.name} (${veh.regNo})`.trim() : booking.vehicleName;
 
     // Driver details (from vendor drivers or passed vendorInfo)

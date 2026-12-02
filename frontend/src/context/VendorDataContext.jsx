@@ -532,8 +532,14 @@ export function VendorDataProvider({ children }) {
   };
 
   const allocateBookingDriver = async (bookingId, driverId, vehicleId) => {
-    const assignedVeh = vehicles.find((v) => v.id === vehicleId || v._id === vehicleId) || vehicles[0];
-    const assignedDrv = drivers.find((d) => d.id === driverId || d.driverId === driverId || d._id === driverId);
+    const vehKey = String(vehicleId || '').trim().toUpperCase();
+    const assignedVeh = vehicles.find((v) =>
+      [v.id, v._id, v.regNo, v.numberPlate].filter(Boolean).some((x) => String(x).trim().toUpperCase() === vehKey)
+    );
+    const drvKey = String(driverId || '').trim();
+    const assignedDrv = drivers.find((d) =>
+      [d.id, d.driverId, d._id, d.driverBadgeId].filter(Boolean).some((x) => String(x).trim() === drvKey)
+    );
     if (!assignedDrv) {
       toast.error('Please select a driver to assign');
       return false;
@@ -542,8 +548,8 @@ export function VendorDataProvider({ children }) {
     if (tripCtx && tripCtx.allocateDriverAndVehicleByVendor) {
       const ok = await tripCtx.allocateDriverAndVehicleByVendor(
         bookingId,
-        assignedDrv.id,
-        assignedVeh?.id || vehicleId,
+        assignedDrv.id || assignedDrv._id || assignedDrv.driverId,
+        assignedVeh?.id || assignedVeh?.regNo || vehicleId,
         {
           driverObj: assignedDrv,
           driverName: assignedDrv.name || assignedDrv.fullName,
