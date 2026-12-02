@@ -50,13 +50,8 @@ export function BookingRequests() {
 
   const handleOpenAccept = (req) => {
     setAcceptModalRequest(req);
-    // If Admin already pre-assigned the vendor's vehicle, keep it selected
-    if (req.vehicleId) {
-      setAssignedVehicleId(req.vehicleId);
-    } else {
-      const matchedVeh = vehicles.find((v) => v.category === req.requiredCategory && v.status === 'Available') || vehicles[0];
-      setAssignedVehicleId(matchedVeh ? matchedVeh.id : vehicles[0]?.id || '');
-    }
+    // Vehicle is strictly Admin-assigned (read-only for Vendor)
+    setAssignedVehicleId(req.vehicleId || req.assignedVehicle?.id || '');
     const availableDrv = drivers.find((d) => d.dutyStatus === 'Available' || d.status === 'Available' || d.status === 'Active') || drivers[0];
     setAssignedDriverId(availableDrv ? availableDrv.id : drivers[0]?.id || '');
   };
@@ -350,19 +345,11 @@ export function BookingRequests() {
 
           <div>
             <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#334155', marginBottom: '0.35rem' }}>
-              Assign Fleet Vehicle *
+              Admin-Assigned Fleet Vehicle (Read-Only)
             </label>
-            <select
-              value={assignedVehicleId}
-              onChange={(e) => setAssignedVehicleId(e.target.value)}
-              style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.875rem', backgroundColor: '#fff' }}
-            >
-              {vehicles.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.regNo} - {v.brand} {v.model} ({v.status}) &bull; {v.category}
-                </option>
-              ))}
-            </select>
+            <div style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #e2e8f0', backgroundColor: '#f8fafc', fontSize: '0.875rem', fontWeight: 700, color: '#0f172a', boxSizing: 'border-box' }}>
+              {acceptModalRequest?.vehicleName || 'Awaiting Admin Vehicle Allocation'}
+            </div>
           </div>
 
           <div>

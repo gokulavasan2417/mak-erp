@@ -572,8 +572,21 @@ export function VendorDataProvider({ children }) {
     const req = bookingRequests.find((r) => r.id === requestId);
     if (!req) return;
 
-    const assignedVeh = vehicles.find((v) => v.id === vehicleId) || req.assignedVehicle || vehicles[0];
-    const assignedDrv = drivers.find((d) => d.id === driverId || d.driverId === driverId) || drivers[0];
+    const vehKey = String(req.vehicleId || vehicleId || '').trim().toUpperCase();
+    const assignedVeh =
+      req.assignedVehicle ||
+      vehicles.find((v) =>
+        [v.id, v._id, v.regNo, v.numberPlate].filter(Boolean).some((x) => String(x).trim().toUpperCase() === vehKey)
+      );
+    if (!assignedVeh && !req.vehicleId) {
+      toast.error('Admin must assign a vehicle before you can allocate a driver.');
+      return false;
+    }
+    const assignedDrv = drivers.find((d) => String(d.id || d._id || d.driverId) === String(driverId));
+    if (!assignedDrv) {
+      toast.error('Please select an eligible driver.');
+      return false;
+    }
 
     if (tripCtx && tripCtx.allocateDriverAndVehicleByVendor && assignedDrv) {
       await tripCtx.allocateDriverAndVehicleByVendor(

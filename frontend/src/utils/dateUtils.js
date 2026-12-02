@@ -487,56 +487,58 @@ export function isDriverAvailable(driverId, startDate, endDate, drivers = [], as
 /**
  * Find conflicting reservations for a vehicle in a date range.
  */
-export function getVehicleConflicts(vehicleId, startDate, endDate, bookings = [], excludeBookingId = null) {
+export function getVehicleConflicts(vehicleId, startDate, endDate, bookings = [], excludeBookingId = null, vehicleObj = null) {
   if (!vehicleId || !startDate) return [];
   const s = normalizeDate(startDate);
   const e = normalizeDate(endDate || startDate);
 
+  const vKeys = new Set(
+    [vehicleId, vehicleObj?.id, vehicleObj?._id, vehicleObj?.regNo, vehicleObj?.numberPlate]
+      .filter(Boolean)
+      .map((x) => String(x).trim().toUpperCase())
+  );
+
   const conflicts = [];
+  const nonBlocking = new Set(['cancelled', 'completed', 'trip completed', 'rejected', 'declined', 'reassigned']);
 
   if (Array.isArray(bookings)) {
     bookings.forEach((b) => {
-      if (b.id !== excludeBookingId) {
-        const matchesVehicle = b.vehicleId === vehicleId || (b.assignedVehicle && b.assignedVehicle.id === vehicleId);
-        if (matchesVehicle) {
-          // If record has pickupDate/startDate (assignment schema)
-          if (b.pickupDate || b.startDate) {
-            const aStart = b.pickupDate || b.startDate;
-            const aEnd = b.returnDate || b.endDate || aStart;
-            const aStatus = b.status || b.bookingStatus || 'Active';
-            if (!['Cancelled', 'Completed', 'Declined', 'Reassigned'].includes(aStatus)) {
-              if (datesOverlap(s, e, aStart, aEnd)) {
-                conflicts.push({
-                  source: 'Reservation',
-                  id: b.id,
-                  bookingId: b.bookingId || b.id,
-                  status: aStatus,
-                  startDate: aStart,
-                  endDate: aEnd,
-                  description: `Reservation ${b.id} (${aStart} to ${aEnd})`
-                });
-              }
-            }
-          } else {
-            // Standard booking schema
-            if (!['Cancelled', 'Completed'].includes(b.bookingStatus)) {
-              const bStart = b.journeyDate || b.pickupDate;
-              const bEnd = b.returnDate || bStart;
-              if (datesOverlap(s, e, bStart, bEnd)) {
-                conflicts.push({
-                  source: 'Booking',
-                  id: b.id,
-                  bookingId: b.id,
-                  bookingNumber: b.bookingNumber || b.id,
-                  status: b.bookingStatus,
-                  startDate: bStart,
-                  endDate: bEnd,
-                  description: `Booking ${b.bookingNumber || b.id} (${bStart} to ${bEnd})`
-                });
-              }
-            }
-          }
-        }
+      const bIds = [b.id, b._id, b.bookingNumber, b.refId].filter(Boolean).map(String);
+      if (excludeBookingId && bIds.includes(String(excludeBookingId))) return;
+
+      const bVehKeys = [
+        b.vehicleId,
+        b.vehicleReserved,
+        b.assignedVehicle?.id,
+        b.assignedVehicle?._id,
+        b.assignedVehicle?.regNo,
+        b.assignedVehicle?.numberPlate,
+      ]
+        .filter(Boolean)
+        .map((x) => String(x).trim().toUpperCase());
+
+      const matchesVehicle = bVehKeys.some((k) => vKeys.has(k));
+      if (!matchesVehicle) return;
+
+      const aStart = b.travelDate || b.pickupDate || b.journeyDate || b.startDate;
+      if (!aStart) return;
+      const aEnd = b.returnDate || b.travelEndDate || b.endDate || aStart;
+
+      const statuses = [b.bookingStatus, b.status, b.tripStatus]
+        .filter(Boolean)
+        .map((st) => String(st).trim().toLowerCase());
+      if (statuses.some((st) => nonBlocking.has(st))) return;
+
+      if (datesOverlap(s, e, aStart, aEnd)) {
+        conflicts.push({
+          source: 'Reservation',
+          id: b.id,
+          bookingId: b.bookingId || b.id,
+          status: b.bookingStatus || b.status || 'Confirmed',
+          startDate: aStart,
+          endDate: aEnd,
+          description: `${formatDateDMY(aStart)} to ${formatDateDMY(aEnd)} (Booking #${b.bookingNumber || b.id})`
+        });
       }
     });
   }
@@ -551,18 +553,21 @@ export function getVehicleConflicts(vehicleId, startDate, endDate, bookings = []
 export function isVehicleAvailable(vehicleId, startDate, endDate, vehicles = [], bookings = [], excludeBookingId = null) {
   if (!vehicleId) return { available: false, reason: 'No vehicle specified' };
 
-  const vehicle = vehicles.find((v) => v.id === vehicleId);
+  const vKey = String(vehicleId).trim().toUpperCase();
+  const vehicle = vehicles.find((v) =>
+    [v.id, v._id, v.regNo, v.numberPlate].filter(Boolean).some((x) => String(x).trim().toUpperCase() === vKey)
+  );
   if (!vehicle) {
     return { available: false, reason: 'Vehicle record not found' };
   }
 
   // Maintenance and breakdown checks
-  if (['Maintenance', 'Unavailable', 'Under Maintenance', 'Breakdown'].includes(vehicle.status)) {
+  if (vehicle.isActive === false || ['Maintenance', 'Unavailable', 'Under Maintenance', 'Breakdown', 'Inactive'].includes(vehicle.status)) {
     return { available: false, reason: `Vehicle is currently marked as "${vehicle.status}"` };
   }
 
   // Schedule conflicts
-  const conflicts = getVehicleConflicts(vehicleId, startDate, endDate, bookings, excludeBookingId);
+  const conflicts = getVehicleConflicts(vehicleId, startDate, endDate, bookings, excludeBookingId, vehicle);
   if (conflicts.length > 0) {
     return {
       available: false,

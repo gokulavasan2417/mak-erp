@@ -1,6 +1,7 @@
 // MAK Tours & Travels ERP - Vehicle Assets Controller
 // Connected to MongoDB Atlas "vehicles" collection
 import { Vehicle } from '../models/Vehicle.js';
+import { getVehicleAvailabilityForDates } from '../utils/vehicleAvailability.js';
 import { Booking } from '../models/Booking.js';
 import { Vendor } from '../models/Vendor.js';
 import { Notification } from '../models/Notification.js';
@@ -29,6 +30,32 @@ export function formatPlateDisplay(plate) {
 }
 
 export const vehicleController = {
+  getAvailability: async (req, res, next) => {
+    try {
+      const tenantId = (req.tenantId || req.user?.tenantId || 'mak-tours').toLowerCase().trim();
+      const tenantQuery = req.tenantQuery || buildTenantQuery(tenantId);
+      const { startDate, endDate, excludeBookingId } = req.query;
+
+      const evaluated = await getVehicleAvailabilityForDates({
+        tenantId,
+        tenantQuery,
+        startDate,
+        endDate: endDate || startDate,
+        excludeBookingId: excludeBookingId || null,
+      });
+
+      const available = evaluated.filter((v) => v.dateAvailable);
+      return res.status(200).json({
+        status: 'success',
+        count: available.length,
+        data: available,
+        all: evaluated,
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+
   getAll: async (req, res, next) => {
     try {
       const { status, category, ownership, includeArchived } = req.query;

@@ -8,7 +8,8 @@ import { Vendor } from '../models/Vendor.js';
 import { computeVendorSettlement } from '../utils/vendorSettlement.js';
 import { dispatchOutstationTripToVendor } from '../services/makTaxiIntegrationService.js';
 import { sequenceService } from '../services/sequenceService.js';
-import { stripProtectedFields, whitelistFields } from '../utils/fieldHelper.js';
+import { stripProtectedFields, whitelistFields, resolveBookingFinancials } from '../utils/fieldHelper.js';
+import { findOverlappingBookingForVehicle, normalizeYmd } from '../utils/vehicleAvailability.js';
 import { escapeRegex } from '../utils/escapeRegex.js';
 import { buildTenantQuery } from '../middleware/tenantMiddleware.js';
 import { autoEnrollRepeatCustomers } from './customerController.js';
@@ -446,6 +447,36 @@ export const bookingController = {
             }
           ];
 
+      if (targetVehicleId && travelDate) {
+        const vehDoc = await Vehicle.findOne({
+          ...buildTenantQuery(tenantId),
+          $or: [{ id: targetVehicleId }, { regNo: targetVehicleId }, { numberPlate: targetVehicleId }]
+        }).lean();
+        if (vehDoc) {
+          if (vehDoc.isActive === false || ['Maintenance', 'Under Maintenance', 'Unavailable', 'Breakdown', 'Inactive'].includes(vehDoc.status)) {
+            return res.status(400).json({
+              status: 'error',
+              code: 'VEHICLE_NOT_AVAILABLE',
+              message: `Vehicle ${vehDoc.model || vehDoc.name} (${vehDoc.regNo || vehDoc.numberPlate}) is marked as '${vehDoc.status}'.`
+            });
+          }
+          const overlap = await findOverlappingBookingForVehicle({
+            tenantId,
+            tenantQuery: buildTenantQuery(tenantId),
+            vehicle: vehDoc,
+            startDate: travelDate,
+            endDate: rawBody.returnDate || travelDate,
+          });
+          if (overlap) {
+            return res.status(409).json({
+              status: 'error',
+              code: 'VEHICLE_OVERLAP_CONFLICT',
+              message: `Vehicle ${vehDoc.model || vehDoc.name} (${vehDoc.regNo || vehDoc.numberPlate}) is already booked on #${overlap.bookingNumber || overlap.refId || overlap.id} for overlapping dates.`
+            });
+          }
+        }
+      }
+
       const newBooking = await Booking.create({
         ...rawBody,
         tenantId,
@@ -556,7 +587,8 @@ export const bookingController = {
         return res.status(404).json({ status: 'error', message: 'Booking not found' });
       }
 
-      if (String(req.user?.role || '').toLowerCase() === 'vendor') {
+      const isVendorActor = String(req.user?.role || '').toLowerCase() === 'vendor';
+      if (isVendorActor) {
         const vendorAliases = new Set(
           [req.user?.vendorId, req.user?.id, req.user?._id]
             .filter(Boolean)
@@ -568,6 +600,33 @@ export const bookingController = {
             status: 'error',
             code: 'FORBIDDEN_VENDOR_BOOKING',
             message: 'You can only assign drivers to bookings allocated to your agency.'
+          });
+        }
+
+        const existingVehIds = new Set(
+          [
+            existingBooking.vehicleId,
+            existingBooking.assignedVehicle?.id,
+            existingBooking.assignedVehicle?._id?.toString(),
+            existingBooking.assignedVehicle?.regNo,
+            existingBooking.assignedVehicle?.numberPlate,
+          ]
+            .filter(Boolean)
+            .map((x) => String(x).trim().toUpperCase())
+        );
+        if (existingVehIds.size === 0) {
+          return res.status(400).json({
+            status: 'error',
+            code: 'ADMIN_VEHICLE_REQUIRED',
+            message: 'Admin must assign a vehicle to this booking before a driver can be allocated.'
+          });
+        }
+        const reqVehId = String(vehicleId || assignedVehicle?.regNo || assignedVehicle?.id || '').trim().toUpperCase();
+        if (reqVehId && !existingVehIds.has(reqVehId)) {
+          return res.status(403).json({
+            status: 'error',
+            code: 'FORBIDDEN_VENDOR_VEHICLE_CHANGE',
+            message: 'Vendors cannot select or change the booking vehicle. Only Admin can assign vehicles.'
           });
         }
       }
@@ -720,6 +779,48 @@ export const bookingController = {
         return res.status(404).json({ status: 'error', message: 'Booking not found' });
       }
 
+      if (String(req.user?.role || '').toLowerCase() === 'vendor') {
+        const vendorAliases = new Set(
+          [req.user?.vendorId, req.user?.id, req.user?._id]
+            .filter(Boolean)
+            .map((x) => String(x).toUpperCase())
+        );
+        const bkVendorId = String(existingBooking.assignedVendorId || existingBooking.vendorId || '').toUpperCase();
+        if (!bkVendorId || !vendorAliases.has(bkVendorId)) {
+          return res.status(403).json({
+            status: 'error',
+            code: 'FORBIDDEN_VENDOR_BOOKING',
+            message: 'You can only assign drivers to bookings allocated to your agency.'
+          });
+        }
+        const existingVehIds = new Set(
+          [
+            existingBooking.vehicleId,
+            existingBooking.assignedVehicle?.id,
+            existingBooking.assignedVehicle?._id?.toString(),
+            existingBooking.assignedVehicle?.regNo,
+            existingBooking.assignedVehicle?.numberPlate,
+          ]
+            .filter(Boolean)
+            .map((x) => String(x).trim().toUpperCase())
+        );
+        if (existingVehIds.size === 0) {
+          return res.status(400).json({
+            status: 'error',
+            code: 'ADMIN_VEHICLE_REQUIRED',
+            message: 'Admin must assign a vehicle to this booking before a driver can be allocated.'
+          });
+        }
+        const reqVehId = String(vehicleId || assignedVehicle?.regNo || assignedVehicle?.id || '').trim().toUpperCase();
+        if (reqVehId && !existingVehIds.has(reqVehId)) {
+          return res.status(403).json({
+            status: 'error',
+            code: 'FORBIDDEN_VENDOR_VEHICLE_CHANGE',
+            message: 'Vendors cannot select or change the booking vehicle. Only Admin can assign vehicles.'
+          });
+        }
+      }
+
       const bookingTenantId = existingBooking.tenantId || tenantId;
       const tripStartDate = existingBooking.travelDate || existingBooking.pickupDate || existingBooking.journeyDate || '';
       const tripEndDate = existingBooking.returnDate || tripStartDate;
@@ -772,25 +873,22 @@ export const bookingController = {
             });
           }
 
-          // OVERLAP PREVENTION: Check if vehicle has another active trip overlapping [tripStartDate, tripEndDate]
+          // Centralized date-based overlap check
           if (tripStartDate) {
-            const vehicleOverlap = await Booking.findOne({
-              ...buildTenantQuery(bookingTenantId),
-              _id: { $ne: existingBooking._id },
-              vehicleId: v.regNo || v.id,
-              status: { $nin: ['Cancelled', 'Trip Completed', 'Completed'] },
-              tripStatus: { $nin: ['Cancelled', 'Trip Completed', 'Completed'] },
-              $or: [
-                { travelDate: { $lte: tripEndDate }, returnDate: { $gte: tripStartDate } },
-                { travelDate: { $gte: tripStartDate, $lte: tripEndDate } }
-              ]
-            }).lean();
+            const vehicleOverlap = await findOverlappingBookingForVehicle({
+              tenantId: bookingTenantId,
+              tenantQuery: buildTenantQuery(bookingTenantId),
+              vehicle: v,
+              startDate: tripStartDate,
+              endDate: tripEndDate,
+              excludeBookingId: existingBooking._id,
+            });
 
             if (vehicleOverlap) {
               return res.status(409).json({
                 status: 'error',
                 code: 'VEHICLE_OVERLAP_CONFLICT',
-                message: `Vehicle ${v.model || v.name} (${v.regNo}) is already dispatched on Booking #${vehicleOverlap.bookingNumber || vehicleOverlap.refId} between ${vehicleOverlap.travelDate} and ${vehicleOverlap.returnDate || vehicleOverlap.travelDate}.`
+                message: `Vehicle ${v.model || v.name} (${v.regNo}) is already dispatched on Booking #${vehicleOverlap.bookingNumber || vehicleOverlap.refId} between ${normalizeYmd(vehicleOverlap.travelDate || vehicleOverlap.pickupDate)} and ${normalizeYmd(vehicleOverlap.returnDate || vehicleOverlap.travelDate || vehicleOverlap.pickupDate)}.`
               });
             }
           }
@@ -1377,6 +1475,24 @@ export const bookingController = {
 
       if (!updated) {
         return res.status(404).json({ status: 'error', message: 'Booking not found' });
+      }
+
+      const normStatus = String(status || '').trim().toLowerCase();
+      if (['completed', 'trip completed', 'cancelled'].includes(normStatus)) {
+        const vId = updated.vehicleId || updated.assignedVehicle?.regNo || updated.assignedVehicle?.id;
+        if (vId) {
+          await Vehicle.findOneAndUpdate(
+            { ...buildTenantQuery(tenantId), $or: [{ regNo: vId }, { numberPlate: vId }, { id: vId }] },
+            { $set: { status: 'Available' } }
+          );
+        }
+        const dId = updated.driverId || updated.assignedDriverId || updated.assignedDriver?.id;
+        if (dId) {
+          await Driver.findOneAndUpdate(
+            { tenantId, $or: [{ id: dId }, { driverBadgeId: dId }] },
+            { $set: { dutyStatus: 'Available' } }
+          );
+        }
       }
 
       return res.status(200).json({ status: 'success', data: updated });

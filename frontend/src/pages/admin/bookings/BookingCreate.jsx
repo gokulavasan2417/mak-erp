@@ -8,7 +8,7 @@ import { Button } from '../../../components/ui/Button';
 import { useAdminData } from '../../../context/AdminDataContext';
 import { useToast } from '../../../context/ToastContext';
 import { bookingCategories, paymentStatuses } from '../../../data';
-import { getDriverLeaveConflict, formatDateDMY, normalizeDate } from '../../../utils/dateUtils';
+import { getDriverLeaveConflict, formatDateDMY, normalizeDate, isVehicleAvailable } from '../../../utils/dateUtils';
 import { calculateRoadDistanceKm, searchLocationSuggestions } from '../../../utils/distanceCalculator';
 
 function LocationAutocompleteInput({ value, onChangeText, onSelectSuggestion, placeholder, required = false }) {
@@ -119,7 +119,7 @@ function LocationAutocompleteInput({ value, onChangeText, onSelectSuggestion, pl
 export function BookingCreate() {
   const navigate = useNavigate();
   const toast = useToast();
-  const { addBooking, customers, tourPackages, vehicles, drivers, driverLeaves = [], driverLeaveRequests = [] } = useAdminData();
+  const { addBooking, customers, tourPackages, vehicles, bookings = [], drivers, driverLeaves = [], driverLeaveRequests = [] } = useAdminData();
   const allDriverLeaves = driverLeaves.length > 0 ? driverLeaves : driverLeaveRequests;
 
   // Today's local date string (YYYY-MM-DD)
@@ -299,7 +299,13 @@ export function BookingCreate() {
         return false;
       }
       const seats = getVehicleSeats(v);
-      return seats === 0 || seats >= reqPax;
+      if (seats !== 0 && seats < reqPax) return false;
+      if (journeyDate) {
+        const checkEnd = bookingCategory === 'Round Trip' ? (returnDate || journeyDate) : journeyDate;
+        const avail = isVehicleAvailable(v.id || v._id || v.regNo, journeyDate, checkEnd, vehicles, bookings);
+        if (!avail.available) return false;
+      }
+      return true;
     });
     const sortByAvailability = (a, b) => {
       const rank = (s) => (s === 'Available' ? 0 : s === 'Reserved' ? 1 : 2);
@@ -318,7 +324,7 @@ export function BookingCreate() {
     company.sort(sortByAvailability);
     vendor.sort(sortByAvailability);
     return { companyVehicles: company, vendorVehicles: vendor };
-  }, [vehicles, passengerCount]);
+  }, [vehicles, bookings, passengerCount, journeyDate, returnDate, bookingCategory]);
   const selectedVehicleRatePerKm = Number(selectedVehicle?.ratePerKm || selectedVehicle?.pricePerKm || 0);
 
   // Recalculate Base Booking Amount & Vendor Payable whenever distanceKm or vehicle rate changes
