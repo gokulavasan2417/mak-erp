@@ -41,6 +41,7 @@ import { useToast } from '../../../context/ToastContext';
 import { bookingCategories, bookingStatuses, paymentStatuses } from '../../../data';
 import { bookingService } from '../../../services';
 import { formatDateDMY, isBookingToday, isBookingActive, isBookingUpcoming, isBookingCompleted } from '../../../utils/dateUtils';
+import { resolveBookingFinancials } from '../../../utils/formatters';
 
 export function BookingList() {
   const navigate = useNavigate();
