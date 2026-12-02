@@ -1,6 +1,6 @@
 // MAK Tours & Travels ERP - Create Travel Booking Form
 // CRITICAL: ONE WAY TRIP MUST NOT EXIST ANYWHERE IN THIS APPLICATION.
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Calendar, Save, CheckCircle2, AlertCircle, MapPin } from 'lucide-react';
 import { Card, CardHeader, CardBody } from '../../../components/ui/Card';
@@ -14,6 +14,17 @@ import { calculateRoadDistanceKm, searchLocationSuggestions } from '../../../uti
 function LocationAutocompleteInput({ value, onChangeText, onSelectSuggestion, placeholder, required = false }) {
   const [suggestions, setSuggestions] = useState([]);
   const [open, setOpen] = useState(false);
+  const containerRef = useRef(null);
+
+  useEffect(() => {
+    const handleOutsideClick = (e) => {
+      if (containerRef.current && !containerRef.current.contains(e.target)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, []);
 
   useEffect(() => {
     const q = String(value || '').trim();
@@ -33,13 +44,12 @@ function LocationAutocompleteInput({ value, onChangeText, onSelectSuggestion, pl
   }, [value, open]);
 
   return (
-    <div style={{ position: 'relative' }}>
+    <div ref={containerRef} style={{ position: 'relative' }}>
       <input
         type="text"
         required={required}
         value={value}
         onFocus={() => setOpen(true)}
-        onBlur={() => setTimeout(() => setOpen(false), 180)}
         onChange={(e) => {
           onChangeText(e.target.value);
           setOpen(true);
@@ -57,33 +67,34 @@ function LocationAutocompleteInput({ value, onChangeText, onSelectSuggestion, pl
       />
       {open && suggestions.length > 0 && (
         <div
+          onMouseDown={(e) => e.stopPropagation()}
           style={{
             position: 'absolute',
             top: 'calc(100% + 4px)',
             left: 0,
             right: 0,
-            zIndex: 50,
+            zIndex: 60,
             backgroundColor: '#ffffff',
             border: '1px solid #cbd5e1',
             borderRadius: '10px',
-            boxShadow: '0 10px 25px rgba(15, 23, 42, 0.12)',
+            boxShadow: '0 10px 25px rgba(15, 23, 42, 0.14)',
             maxHeight: '220px',
-            overflowY: 'auto'
+            overflowY: 'auto',
+            overscrollBehavior: 'contain'
           }}
         >
           {suggestions.map((item, idx) => (
             <button
               key={`${item.label}-${idx}`}
               type="button"
-              onMouseDown={(e) => {
-                e.preventDefault();
+              onClick={() => {
                 onSelectSuggestion(item);
                 setOpen(false);
               }}
               style={{
                 width: '100%',
                 textAlign: 'left',
-                padding: '0.55rem 0.75rem',
+                padding: '0.6rem 0.75rem',
                 background: 'none',
                 border: 'none',
                 borderBottom: idx < suggestions.length - 1 ? '1px solid #f1f5f9' : 'none',
@@ -153,6 +164,7 @@ export function BookingCreate() {
 
   const [selectedTourPackageId, setSelectedTourPackageId] = useState('');
   const [selectedVehicleId, setSelectedVehicleId] = useState('');
+  const [vehicleOwnerFilter, setVehicleOwnerFilter] = useState('all');
   const [vendorPayoutPercent, setVendorPayoutPercent] = useState('85');
   const [vendorPayableAmount, setVendorPayableAmount] = useState(0);
 
@@ -259,6 +271,35 @@ export function BookingCreate() {
     selectedVehicle &&
     (selectedVehicle.vendorId || selectedVehicle.ownership === 'Vendor Attached' || selectedVehicle.ownership === 'Vendor Owned')
   );
+
+  const { companyVehicles, vendorVehicles } = useMemo(() => {
+    const activeList = (vehicles || []).filter(
+      (v) =>
+        v &&
+        v.isDeleted !== true &&
+        v.status !== 'Pending Approval' &&
+        v.approvalStatus !== 'Pending Approval' &&
+        v.status !== 'Rejected' &&
+        v.approvalStatus !== 'Rejected'
+    );
+    const sortByAvailability = (a, b) => {
+      const rank = (s) => (s === 'Available' ? 0 : s === 'Reserved' ? 1 : 2);
+      const ra = rank(a.status);
+      const rb = rank(b.status);
+      if (ra !== rb) return ra - rb;
+      return [a.brand || '', a.model || a.name || ''].join(' ').localeCompare([b.brand || '', b.model || b.name || ''].join(' '));
+    };
+    const company = [];
+    const vendor = [];
+    activeList.forEach((v) => {
+      const isVen = Boolean(v.vendorId || v.ownership === 'Vendor Attached' || v.ownership === 'Vendor Owned');
+      if (isVen) vendor.push(v);
+      else company.push(v);
+    });
+    company.sort(sortByAvailability);
+    vendor.sort(sortByAvailability);
+    return { companyVehicles: company, vendorVehicles: vendor };
+  }, [vehicles]);
   const selectedVehicleRatePerKm = Number(selectedVehicle?.ratePerKm || selectedVehicle?.pricePerKm || 0);
 
   // Recalculate Base Booking Amount & Vendor Payable whenever distanceKm or vehicle rate changes
@@ -409,7 +450,7 @@ export function BookingCreate() {
     setSelectedCustomerId(custId);
     if (custId === 'new') {
       setCustomerName('');
-      setCustomerPhone('+91 ');
+      setCustomerPhone('');
       setCustomerEmail('');
       setCustomerType('Individual');
     } else {
@@ -698,7 +739,7 @@ export function BookingCreate() {
                   required
                   value={customerPhone}
                   onChange={(e) => setCustomerPhone(e.target.value)}
-                  placeholder="+91 98450 12345"
+                  placeholder="e.g. 9845012345"
                   style={{
                     width: '100%',
                     padding: '0.625rem 0.75rem',
@@ -1026,9 +1067,36 @@ export function BookingCreate() {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '1rem' }}>
               {/* Vehicle Selection */}
               <div>
-                <label style={{ display: 'block', fontSize: '0.8125rem', fontWeight: 600, marginBottom: '0.375rem' }}>
-                  Assign Vehicle
-                </label>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.375rem', flexWrap: 'wrap' }}>
+                  <label style={{ fontSize: '0.8125rem', fontWeight: 600 }}>
+                    Assign Vehicle
+                  </label>
+                  <div style={{ display: 'inline-flex', backgroundColor: '#f1f5f9', borderRadius: '6px', padding: '2px', gap: '2px' }}>
+                    {[
+                      { key: 'all', label: `All (${companyVehicles.length + vendorVehicles.length})` },
+                      { key: 'company', label: `MAK Owned (${companyVehicles.length})` },
+                      { key: 'vendor', label: `Vendor (${vendorVehicles.length})` }
+                    ].map((opt) => (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        onClick={() => setVehicleOwnerFilter(opt.key)}
+                        style={{
+                          padding: '0.18rem 0.45rem',
+                          fontSize: '0.6875rem',
+                          fontWeight: 700,
+                          borderRadius: '5px',
+                          border: 'none',
+                          cursor: 'pointer',
+                          backgroundColor: vehicleOwnerFilter === opt.key ? '#2C3480' : 'transparent',
+                          color: vehicleOwnerFilter === opt.key ? '#ffffff' : '#475569'
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
                 <select
                   value={selectedVehicleId}
                   onChange={(e) => handleVehicleChange(e.target.value)}
@@ -1042,17 +1110,30 @@ export function BookingCreate() {
                   }}
                 >
                   <option value="">-- Assign Later --</option>
-                  {vehicles
-                    .filter((v) => v && v.isDeleted !== true && v.status !== 'Pending Approval' && v.approvalStatus !== 'Pending Approval' && v.status !== 'Rejected' && v.approvalStatus !== 'Rejected')
-                    .map((v) => {
-                      const vehVal = v.id || v._id || v.regNo;
-                      const isVen = Boolean(v.vendorId || v.ownership === 'Vendor Attached' || v.ownership === 'Vendor Owned');
-                      return (
-                        <option key={vehVal} value={vehVal}>
-                          {v.brand} {v.model || v.name} ({v.regNo || v.numberPlate}) • {isVen ? `Vendor (${v.vendorName || 'Attached'})` : 'MAK Owned'} - {v.status}
-                        </option>
-                      );
-                    })}
+                  {(vehicleOwnerFilter === 'all' || vehicleOwnerFilter === 'company') && companyVehicles.length > 0 && (
+                    <optgroup label={`🏢 MAK Owned Fleet (${companyVehicles.length})`}>
+                      {companyVehicles.map((v) => {
+                        const vehVal = v.id || v._id || v.regNo;
+                        return (
+                          <option key={vehVal} value={vehVal}>
+                            {v.brand} {v.model || v.name} ({v.regNo || v.numberPlate}) — {v.status}
+                          </option>
+                        );
+                      })}
+                    </optgroup>
+                  )}
+                  {(vehicleOwnerFilter === 'all' || vehicleOwnerFilter === 'vendor') && vendorVehicles.length > 0 && (
+                    <optgroup label={`🤝 Vendor Partner Vehicles (${vendorVehicles.length})`}>
+                      {vendorVehicles.map((v) => {
+                        const vehVal = v.id || v._id || v.regNo;
+                        return (
+                          <option key={vehVal} value={vehVal}>
+                            {v.brand} {v.model || v.name} ({v.regNo || v.numberPlate}) • {v.vendorName || 'Partner'} — {v.status}
+                          </option>
+                        );
+                      })}
+                    </optgroup>
+                  )}
                 </select>
 
                 {selectedVehicle && (
