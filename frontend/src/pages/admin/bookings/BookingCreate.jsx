@@ -2,14 +2,108 @@
 // CRITICAL: ONE WAY TRIP MUST NOT EXIST ANYWHERE IN THIS APPLICATION.
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Calendar, Save, CheckCircle2, AlertCircle } from 'lucide-react';
+import { ArrowLeft, Calendar, Save, CheckCircle2, AlertCircle, MapPin } from 'lucide-react';
 import { Card, CardHeader, CardBody } from '../../../components/ui/Card';
 import { Button } from '../../../components/ui/Button';
 import { useAdminData } from '../../../context/AdminDataContext';
 import { useToast } from '../../../context/ToastContext';
 import { bookingCategories, paymentStatuses } from '../../../data';
 import { getDriverLeaveConflict, formatDateDMY, normalizeDate } from '../../../utils/dateUtils';
-import { calculateRoadDistanceKm } from '../../../utils/distanceCalculator';
+import { calculateRoadDistanceKm, searchLocationSuggestions } from '../../../utils/distanceCalculator';
+
+function LocationAutocompleteInput({ value, onChangeText, onSelectSuggestion, placeholder, required = false }) {
+  const [suggestions, setSuggestions] = useState([]);
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    const q = String(value || '').trim();
+    if (!open || q.length < 2) {
+      setSuggestions([]);
+      return;
+    }
+    let active = true;
+    const timer = setTimeout(async () => {
+      const hits = await searchLocationSuggestions(q);
+      if (active) setSuggestions(hits);
+    }, 250);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [value, open]);
+
+  return (
+    <div style={{ position: 'relative' }}>
+      <input
+        type="text"
+        required={required}
+        value={value}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setTimeout(() => setOpen(false), 180)}
+        onChange={(e) => {
+          onChangeText(e.target.value);
+          setOpen(true);
+        }}
+        placeholder={placeholder}
+        autoComplete="off"
+        style={{
+          width: '100%',
+          padding: '0.625rem 0.75rem',
+          fontSize: '0.8125rem',
+          borderRadius: '8px',
+          border: '1px solid var(--border-medium, #cbd5e1)',
+          boxSizing: 'border-box'
+        }}
+      />
+      {open && suggestions.length > 0 && (
+        <div
+          style={{
+            position: 'absolute',
+            top: 'calc(100% + 4px)',
+            left: 0,
+            right: 0,
+            zIndex: 50,
+            backgroundColor: '#ffffff',
+            border: '1px solid #cbd5e1',
+            borderRadius: '10px',
+            boxShadow: '0 10px 25px rgba(15, 23, 42, 0.12)',
+            maxHeight: '220px',
+            overflowY: 'auto'
+          }}
+        >
+          {suggestions.map((item, idx) => (
+            <button
+              key={`${item.label}-${idx}`}
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                onSelectSuggestion(item);
+                setOpen(false);
+              }}
+              style={{
+                width: '100%',
+                textAlign: 'left',
+                padding: '0.55rem 0.75rem',
+                background: 'none',
+                border: 'none',
+                borderBottom: idx < suggestions.length - 1 ? '1px solid #f1f5f9' : 'none',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.5rem',
+                fontSize: '0.8125rem',
+                color: '#0f172a'
+              }}
+            >
+              <MapPin size={14} color="#2C3480" style={{ flexShrink: 0 }} />
+              <span>{item.label}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function BookingCreate() {
   const navigate = useNavigate();
@@ -47,6 +141,8 @@ export function BookingCreate() {
 
   const [pickupLocation, setPickupLocation] = useState('');
   const [destination, setDestination] = useState('');
+  const [pickupCoords, setPickupCoords] = useState(null);
+  const [destinationCoords, setDestinationCoords] = useState(null);
   const [oneWayDistanceKm, setOneWayDistanceKm] = useState(0);
   const [distanceKm, setDistanceKm] = useState(0);
   const [isCalculatingDistance, setIsCalculatingDistance] = useState(false);
@@ -57,7 +153,7 @@ export function BookingCreate() {
 
   const [selectedTourPackageId, setSelectedTourPackageId] = useState('');
   const [selectedVehicleId, setSelectedVehicleId] = useState('');
-  const [vendorPayoutPercent, setVendorPayoutPercent] = useState(85);
+  const [vendorPayoutPercent, setVendorPayoutPercent] = useState('85');
   const [vendorPayableAmount, setVendorPayableAmount] = useState(0);
 
   const [selectedDriverId, setSelectedDriverId] = useState('');
@@ -124,7 +220,10 @@ export function BookingCreate() {
     setDistanceNote('Calculating road distance...');
     try {
       const isRound = bookingCategory === 'Round Trip';
-      const { oneWayKm, totalKm } = await calculateRoadDistanceKm(pLoc, dLoc, isRound);
+      const { oneWayKm, totalKm } = await calculateRoadDistanceKm(pLoc, dLoc, isRound, {
+        fromCoords: pickupCoords,
+        toCoords: destinationCoords
+      });
       setOneWayDistanceKm(oneWayKm);
       setDistanceKm(totalKm);
       setDistanceNote(
@@ -145,11 +244,12 @@ export function BookingCreate() {
     const pLoc = String(pickupLocation || '').trim();
     const dLoc = String(destination || '').trim();
     if (pLoc.length < 3 || dLoc.length < 3) return;
+    const delay = pickupCoords && destinationCoords ? 150 : 650;
     const timer = setTimeout(() => {
       handleCalculateDistance(true);
-    }, 800);
+    }, delay);
     return () => clearTimeout(timer);
-  }, [pickupLocation, destination, bookingCategory]);
+  }, [pickupLocation, destination, pickupCoords, destinationCoords, bookingCategory]);
 
   // Resolved selected vehicle and vendor status
   const selectedVehicle = vehicles.find(
@@ -169,7 +269,8 @@ export function BookingCreate() {
       const computedFare = Math.round(km * selectedVehicleRatePerKm);
       setBookingAmount(computedFare);
       if (isVendorVehicle) {
-        setVendorPayableAmount(Math.round(computedFare * (Number(vendorPayoutPercent || 85) / 100)));
+        const pctNum = vendorPayoutPercent === '' ? 0 : (Number(vendorPayoutPercent) || 0);
+        setVendorPayableAmount(Math.round(computedFare * (pctNum / 100)));
       }
     }
   }, [distanceKm, selectedVehicleRatePerKm, bookingCategory, isVendorVehicle, vendorPayoutPercent]);
@@ -185,7 +286,7 @@ export function BookingCreate() {
       const isVendor = Boolean(veh.vendorId || veh.ownership === 'Vendor Attached' || veh.ownership === 'Vendor Owned');
       if (isVendor) {
         const pct = veh.vendorPayoutPercent ?? 85;
-        setVendorPayoutPercent(pct);
+        setVendorPayoutPercent(String(pct));
         setVendorPayableAmount(Math.round(totalAmount * (pct / 100)));
         // Vendor manages their own driver and trip/toll charges
         setSelectedDriverId('');
@@ -198,10 +299,16 @@ export function BookingCreate() {
     }
   };
 
-  const handleVendorPercentChange = (pct) => {
-    const num = Number(pct);
-    setVendorPayoutPercent(num);
-    setVendorPayableAmount(Math.round(totalAmount * (num / 100)));
+  const handleVendorPercentChange = (raw) => {
+    const cleaned = String(raw ?? '').replace(/[^\d.]/g, '').replace(/^0+(?=\d)/, '');
+    if (cleaned === '') {
+      setVendorPayoutPercent('');
+      setVendorPayableAmount(0);
+      return;
+    }
+    const clamped = Math.min(100, Number(cleaned));
+    setVendorPayoutPercent(String(clamped));
+    setVendorPayableAmount(Math.round(totalAmount * (clamped / 100)));
   };
 
   // Evaluate driver availability and leave conflicts against selected journeyDate and returnDate (company drivers only)
@@ -270,7 +377,8 @@ export function BookingCreate() {
   // Synchronize vendor payable amount if total amount or vendor percent changes
   React.useEffect(() => {
     if (isVendorVehicle) {
-      setVendorPayableAmount(Math.round(totalAmount * ((Number(vendorPayoutPercent) || 85) / 100)));
+      const pctNum = vendorPayoutPercent === '' ? 0 : (Number(vendorPayoutPercent) || 0);
+      setVendorPayableAmount(Math.round(totalAmount * (pctNum / 100)));
     }
   }, [totalAmount, vendorPayoutPercent, isVendorVehicle]);
 
@@ -371,7 +479,7 @@ export function BookingCreate() {
         isVendorVehicle,
         vendorId: selectedVehicle.vendorId || null,
         vendorName: selectedVehicle.vendorName || null,
-        vendorPayoutPercent: isVendorVehicle ? Number(vendorPayoutPercent) : null,
+        vendorPayoutPercent: isVendorVehicle ? Number(vendorPayoutPercent || 85) : null,
         vendorPayableAmount: isVendorVehicle ? Number(vendorPayableAmount) : 0
       };
     }
@@ -428,7 +536,7 @@ export function BookingCreate() {
       assignedVendorName: isVendorVehicle ? (selectedVehicle?.vendorName || null) : null,
       driverCompensationAmount: effectiveDriverComp,
       driverBaseTripPay: effectiveDriverComp,
-      vendorPayoutPercent: isVendorVehicle ? Number(vendorPayoutPercent) : null,
+      vendorPayoutPercent: isVendorVehicle ? Number(vendorPayoutPercent || 85) : null,
       vendorPayableAmount: isVendorVehicle ? Number(vendorPayableAmount) : 0,
       passengerCount: Number(passengerCount),
       bookingAmount: Number(bookingAmount),
@@ -668,20 +776,18 @@ export function BookingCreate() {
                 <label style={{ display: 'block', fontSize: '0.8125rem', fontWeight: 600, marginBottom: '0.375rem' }}>
                   Pickup Location &amp; Landmark *
                 </label>
-                <input
-                  type="text"
+                <LocationAutocompleteInput
                   required
                   value={pickupLocation}
-                  onChange={(e) => setPickupLocation(e.target.value)}
-                  placeholder="e.g. Indiranagar 100ft Road, Bengaluru or BLR Airport T1"
-                  style={{
-                    width: '100%',
-                    padding: '0.625rem 0.75rem',
-                    fontSize: '0.8125rem',
-                    borderRadius: '8px',
-                    border: '1px solid var(--border-medium, #cbd5e1)',
-                    boxSizing: 'border-box'
+                  onChangeText={(val) => {
+                    setPickupLocation(val);
+                    setPickupCoords(null);
                   }}
+                  onSelectSuggestion={(item) => {
+                    setPickupLocation(item.label);
+                    setPickupCoords({ lat: item.lat, lon: item.lon, displayName: item.label });
+                  }}
+                  placeholder="e.g. Indiranagar 100ft Road, Bengaluru or BLR Airport T1"
                 />
               </div>
 
@@ -768,20 +874,18 @@ export function BookingCreate() {
                 <label style={{ display: 'block', fontSize: '0.8125rem', fontWeight: 600, marginBottom: '0.375rem' }}>
                   Destination / Drop Location *
                 </label>
-                <input
-                  type="text"
+                <LocationAutocompleteInput
                   required
                   value={destination}
-                  onChange={(e) => setDestination(e.target.value)}
-                  placeholder="e.g. Mysore Palace & Heritage Tour or Ooty Botanical Garden"
-                  style={{
-                    width: '100%',
-                    padding: '0.625rem 0.75rem',
-                    fontSize: '0.8125rem',
-                    borderRadius: '8px',
-                    border: '1px solid var(--border-medium, #cbd5e1)',
-                    boxSizing: 'border-box'
+                  onChangeText={(val) => {
+                    setDestination(val);
+                    setDestinationCoords(null);
                   }}
+                  onSelectSuggestion={(item) => {
+                    setDestination(item.label);
+                    setDestinationCoords({ lat: item.lat, lon: item.lon, displayName: item.label });
+                  }}
+                  placeholder="e.g. Mysore Palace & Heritage Tour or Ooty Botanical Garden"
                 />
               </div>
 
@@ -977,11 +1081,14 @@ export function BookingCreate() {
                       Vendor Payout %
                     </label>
                     <input
-                      type="number"
-                      min="1"
-                      max="100"
+                      type="text"
+                      inputMode="numeric"
                       value={vendorPayoutPercent}
                       onChange={(e) => handleVendorPercentChange(e.target.value)}
+                      onBlur={() => {
+                        if (vendorPayoutPercent === '') handleVendorPercentChange('85');
+                      }}
+                      placeholder="85"
                       style={{ width: '100%', padding: '0.5rem 0.75rem', fontSize: '0.8125rem', borderRadius: '6px', border: '1px solid #fcd34d', backgroundColor: '#ffffff', fontWeight: 700, color: '#78350f' }}
                     />
                   </div>
