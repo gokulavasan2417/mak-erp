@@ -117,7 +117,7 @@ const bookingSchema = new mongoose.Schema(
     driverAssignmentStatus: {
       type: String,
       default: 'Unassigned',
-      enum: ['Unassigned', 'Pending', 'Assigned', 'Awaiting Vendor Allocation', 'Allocated by Vendor', 'Pending Admin Confirmation', 'Accepted', 'Declined', 'Rejected', 'Reassignment Required', 'Completed']
+      enum: ['Unassigned', 'Pending', 'Assigned', 'Awaiting Vendor Allocation', 'Allocated by Vendor', 'Pending Admin Confirmation', 'Accepted', 'Declined', 'Rejected', 'Reassignment Required', 'Completed', 'Cancelled']
     },
     tripStatus: {
       type: String,
