@@ -596,7 +596,7 @@ export function DriverRegister() {
               MAK TOURS &amp; TRAVELS
             </span>
             <span style={{ fontSize: '0.6875rem', fontWeight: 800, backgroundColor: '#EEF0FD', color: '#2C3480', padding: '0.2rem 0.5rem', borderRadius: '4px' }}>
-              DRIVER ONBOARDING
+              7TNT &bull; DRIVER ONBOARDING
             </span>
           </div>
         </div>

@@ -203,9 +203,9 @@ export function Sidebar({
                     overflow: 'hidden',
                     textOverflow: 'ellipsis'
                   }}
-                  title={portal === 'super-admin' ? 'MAK SAAS CLOUD' : currentCompany?.name || 'MAK TOURS ERP'}
+                  title={portal === 'super-admin' ? '7TNT SAAS CLOUD' : currentCompany?.name || 'MAK TOURS ERP'}
                 >
-                  {portal === 'super-admin' ? 'MAK SAAS CLOUD' : (currentCompany?.name || 'MAK TOURS ERP').toUpperCase()}
+                  {portal === 'super-admin' ? '7TNT SAAS CLOUD' : (currentCompany?.name || 'MAK TOURS ERP').toUpperCase()}
                 </div>
                 <div style={{ fontSize: '0.6875rem', color: 'var(--text-sidebar-muted, #94a3b8)', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
                   <span>{portalInfo.title}</span>
@@ -579,6 +579,37 @@ export function Sidebar({
                 <span>Log Out</span>
               </button>
             )}
+          </div>
+
+          {/* Software Provider Branding (All Portals) */}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '0.375rem',
+              paddingTop: '0.375rem',
+              borderTop: '1px solid rgba(255, 255, 255, 0.06)',
+              fontSize: '0.6875rem',
+              color: 'var(--text-sidebar-muted, #94a3b8)',
+              letterSpacing: '0.03em'
+            }}
+            title="Enterprise ERP Software by 7TNT"
+          >
+            {!isCollapsed && <span>Powered by</span>}
+            <span
+              style={{
+                fontWeight: 800,
+                color: '#ffffff',
+                backgroundColor: 'rgba(255, 255, 255, 0.1)',
+                padding: '0.1rem 0.4rem',
+                borderRadius: '4px',
+                fontSize: '0.625rem',
+                letterSpacing: '0.06em'
+              }}
+            >
+              7TNT
+            </span>
           </div>
         </div>
       </aside>

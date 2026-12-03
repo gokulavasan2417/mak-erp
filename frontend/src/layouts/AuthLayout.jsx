@@ -66,7 +66,7 @@ export function AuthLayout({ children, portalName = 'ERP Portal' }) {
               MAK TOURS &amp; TRAVELS
             </div>
             <div style={{ fontSize: '0.6875rem', color: 'var(--text-muted)', letterSpacing: '0.05em' }}>
-              ENTERPRISE RESOURCE PLANNING
+              7TNT ENTERPRISE RESOURCE PLANNING
             </div>
           </div>
         </Link>
@@ -140,7 +140,7 @@ export function AuthLayout({ children, portalName = 'ERP Portal' }) {
           gap: '0.5rem'
         }}
       >
-        <span>&copy; 2026 MAK Tours and Travels. All rights reserved.</span>
+        <span>&copy; 2026 7TNT Software &bull; Enterprise ERP Platform. All rights reserved.</span>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
           <ShieldCheck size={14} style={{ color: 'var(--status-success)' }} />
           Frontend Simulation Mode &bull; Mock Authentication

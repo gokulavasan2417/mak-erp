@@ -122,7 +122,7 @@ export function DriverLogin() {
           </span>
         </div>
         <p style={{ fontSize: '0.875rem', color: '#64748b' }}>
-          Official Commercial Driver Portal
+          Official Commercial Driver Portal &bull; Powered by <strong style={{ color: '#2C3480' }}>7TNT</strong>
         </p>
       </div>
 

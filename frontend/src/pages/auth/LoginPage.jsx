@@ -288,6 +288,11 @@ export const LoginPage = ({ initialRole = null, initialMode = 'signin' }) => {
         {/* ========================================================================= */}
         <div className={`login-form-container login-signup-panel ${isSignUp ? 'active-block' : ''}`}>
           <div className="login-form-inner">
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.375rem', padding: '0.2rem 0.65rem', borderRadius: '9999px', backgroundColor: '#EEF0FD', color: '#2C3480', fontSize: '11px', fontWeight: 800, letterSpacing: '0.06em', marginBottom: '0.5rem' }}>
+              <span>7TNT</span>
+              <span style={{ opacity: 0.5 }}>&bull;</span>
+              <span style={{ fontWeight: 700 }}>ENTERPRISE ERP</span>
+            </div>
             <h2 className="login-form-title">
               Create Account
             </h2>
@@ -494,7 +499,7 @@ export const LoginPage = ({ initialRole = null, initialMode = 'signin' }) => {
                         onChange={(e) => setAgreeTerms(e.target.checked)}
                         style={{ accentColor: '#2C3480' }}
                       />
-                      <span>I agree to MAK ERP Terms &amp; Privacy Policy</span>
+                      <span>I agree to 7TNT ERP Terms &amp; Privacy Policy</span>
                     </label>
                   </div>
 
@@ -530,6 +535,11 @@ export const LoginPage = ({ initialRole = null, initialMode = 'signin' }) => {
         {/* ========================================================================= */}
         <div className={`login-form-container login-signin-panel ${!isSignUp ? 'active-block' : ''}`}>
           <div className="login-form-inner">
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.375rem', padding: '0.2rem 0.65rem', borderRadius: '9999px', backgroundColor: '#EEF0FD', color: '#2C3480', fontSize: '11px', fontWeight: 800, letterSpacing: '0.06em', marginBottom: '0.5rem' }}>
+              <span>7TNT</span>
+              <span style={{ opacity: 0.5 }}>&bull;</span>
+              <span style={{ fontWeight: 700 }}>ENTERPRISE ERP</span>
+            </div>
             <h2 className="login-form-title">
               Sign In
             </h2>
@@ -682,11 +692,14 @@ export const LoginPage = ({ initialRole = null, initialMode = 'signin' }) => {
 
             {/* OVERLAY LEFT (Shown when sliding to Sign Up form) */}
             <div className="login-overlay-panel login-overlay-left">
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.375rem', padding: '0.25rem 0.75rem', borderRadius: '9999px', backgroundColor: 'rgba(255, 255, 255, 0.12)', border: '1px solid rgba(255, 255, 255, 0.2)', color: '#E2E8F0', fontSize: '11px', fontWeight: 800, letterSpacing: '0.08em', marginBottom: '0.75rem' }}>
+                POWERED BY 7TNT
+              </div>
               <h2 className="login-overlay-title">
                 Welcome Back!
               </h2>
               <p className="login-overlay-desc">
-                To keep connected with your fleet &amp; travel bookings, please login with your personal credentials.
+                To keep connected with your 7TNT ERP fleet &amp; travel bookings, please login with your personal credentials.
               </p>
               <button
                 type="button"
@@ -699,11 +712,14 @@ export const LoginPage = ({ initialRole = null, initialMode = 'signin' }) => {
 
             {/* OVERLAY RIGHT (Shown when on Sign In form - exactly like Image 2) */}
             <div className="login-overlay-panel login-overlay-right">
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.375rem', padding: '0.25rem 0.75rem', borderRadius: '9999px', backgroundColor: 'rgba(255, 255, 255, 0.12)', border: '1px solid rgba(255, 255, 255, 0.2)', color: '#E2E8F0', fontSize: '11px', fontWeight: 800, letterSpacing: '0.08em', marginBottom: '0.75rem' }}>
+                POWERED BY 7TNT
+              </div>
               <h2 className="login-overlay-title">
                 Hello, Friend!
               </h2>
               <p className="login-overlay-desc">
-                Enter your personal details and start your journey with MAK Tours and Travels ERP tours, fleet and accounting operations.
+                Enter your personal details and start your journey with 7TNT ERP — tours, fleet and accounting operations.
               </p>
               <button
                 type="button"

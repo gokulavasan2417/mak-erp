@@ -182,12 +182,12 @@ export function CompanyRegisterPage() {
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
               <Building2 size={24} style={{ color: '#EAB308' }} />
               <span style={{ fontSize: '0.8125rem', fontWeight: 700, letterSpacing: '0.05em', color: '#94a3b8', textTransform: 'uppercase' }}>
-                Commercial SaaS Onboarding
+                7TNT &bull; Commercial SaaS Onboarding
               </span>
             </div>
             <h1 style={{ fontSize: '1.5rem', fontWeight: 800, margin: 0 }}>Register Your Travels Agency</h1>
             <p style={{ fontSize: '0.85rem', color: '#cbd5e1', margin: '0.35rem 0 0' }}>
-              Provision an isolated enterprise ERP instance for your fleet &amp; tour operations.
+              Provision an isolated 7TNT enterprise ERP instance for your fleet &amp; tour operations.
             </p>
           </div>
 
