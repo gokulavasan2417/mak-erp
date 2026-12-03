@@ -593,7 +593,7 @@ export function DriverRegister() {
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <Compass size={22} color="#2C3480" />
             <span style={{ fontSize: '1.125rem', fontWeight: 900, color: '#0F172A', letterSpacing: '-0.02em' }}>
-              MAK TOURS &amp; TRAVELS
+              7TNT ERP
             </span>
             <span style={{ fontSize: '0.6875rem', fontWeight: 800, backgroundColor: '#EEF0FD', color: '#2C3480', padding: '0.2rem 0.5rem', borderRadius: '4px' }}>
               7TNT &bull; DRIVER ONBOARDING

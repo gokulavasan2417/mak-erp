@@ -203,9 +203,9 @@ export function Sidebar({
                     overflow: 'hidden',
                     textOverflow: 'ellipsis'
                   }}
-                  title={portal === 'super-admin' ? '7TNT SAAS CLOUD' : currentCompany?.name || 'MAK TOURS ERP'}
+                  title={portal === 'super-admin' ? '7TNT SAAS CLOUD' : `7TNT ERP — ${currentCompany?.name || 'Enterprise'}`}
                 >
-                  {portal === 'super-admin' ? '7TNT SAAS CLOUD' : (currentCompany?.name || 'MAK TOURS ERP').toUpperCase()}
+                  {portal === 'super-admin' ? '7TNT SAAS CLOUD' : '7TNT ERP'}
                 </div>
                 <div style={{ fontSize: '0.6875rem', color: 'var(--text-sidebar-muted, #94a3b8)', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
                   <span>{portalInfo.title}</span>

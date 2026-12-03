@@ -118,7 +118,7 @@ export function DriverLogin() {
             <Compass size={24} />
           </div>
           <span style={{ fontSize: '1.375rem', fontWeight: 800, color: '#0f172a', letterSpacing: '-0.02em' }}>
-            MAK TOURS & TRAVELS
+            7TNT ERP
           </span>
         </div>
         <p style={{ fontSize: '0.875rem', color: '#64748b' }}>

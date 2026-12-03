@@ -63,10 +63,10 @@ export function AuthLayout({ children, portalName = 'ERP Portal' }) {
           </div>
           <div>
             <div style={{ fontWeight: 800, fontSize: '1rem', color: 'var(--text-main)', letterSpacing: '-0.02em' }}>
-              MAK TOURS &amp; TRAVELS
+              7TNT ERP
             </div>
             <div style={{ fontSize: '0.6875rem', color: 'var(--text-muted)', letterSpacing: '0.05em' }}>
-              7TNT ENTERPRISE RESOURCE PLANNING
+              ENTERPRISE RESOURCE PLANNING
             </div>
           </div>
         </Link>
