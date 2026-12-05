@@ -113,9 +113,12 @@ export async function syncVendorFromTaxiApp(vendorData, tenantId = 'mak-tours') 
 
   const externalVendorId = (vendorData.externalVendorId || vendorData.vendorId || vendorData.id || '').trim();
 
-  // Search by external ID, vendor ID, or phone
+  // Search by external ID, vendor ID, phone, or mobile
+  const clean10Phone = String(phone).replace(/\D/g, '').slice(-10);
   const searchCriteria = [
     { phone },
+    { mobile: phone },
+    ...(clean10Phone && clean10Phone.length === 10 ? [{ phone: clean10Phone }, { mobile: clean10Phone }] : []),
     ...(externalVendorId ? [{ externalVendorId }, { vendorId: externalVendorId }, { id: externalVendorId }] : []),
     ...(vendorData.email ? [{ email: vendorData.email.toLowerCase().trim() }] : [])
   ];
@@ -199,6 +202,7 @@ export async function syncVendorFromTaxiApp(vendorData, tenantId = 'mak-tours') 
     ownerName: vendorData.ownerName || vendorData.contactPerson || companyName,
     contactPerson: vendorData.contactPerson || vendorData.ownerName || companyName,
     phone,
+    mobile: phone,
     email: vendorData.email ? vendorData.email.toLowerCase().trim() : '',
     city: vendorData.city || 'Chennai',
     state: vendorData.state || 'Tamil Nadu',

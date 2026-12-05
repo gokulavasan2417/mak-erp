@@ -12,6 +12,7 @@ const vendorSchema = new mongoose.Schema(
     ownerName: { type: String, default: '' },
     contactPerson: { type: String, default: '' },
     phone: { type: String, required: true },
+    mobile: { type: String },
     email: { type: String, default: '' },
     password: { type: String, default: 'Vendor@123' },
     role: { type: String, default: 'vendor' },
@@ -68,6 +69,9 @@ vendorSchema.pre('save', function (next) {
   }
   if (!this.id && this.vendorId) {
     this.id = this.vendorId;
+  }
+  if (!this.mobile && this.phone) {
+    this.mobile = this.phone;
   }
   if (typeof next === 'function') next();
 });
