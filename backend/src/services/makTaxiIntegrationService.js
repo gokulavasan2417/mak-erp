@@ -989,3 +989,57 @@ export async function syncVendorToVendorBackend(vendor, rejectionReason = '') {
   }
   return { status: 'failed', message: 'Max retries exhausted' };
 }
+
+/**
+ * Outbound: Delete vendor in Vendor Backend (maktaxi) when deleted in MAK ERP (mak_tours).
+ * POST /api/internal/vendors/delete
+ */
+export async function deleteVendorFromVendorBackend(vendor) {
+  const baseUrl = getVendorBackendBaseUrl();
+  if (!baseUrl || !vendor) {
+    return { status: 'skipped', message: 'Vendor backend base URL not configured' };
+  }
+
+  const url = `${baseUrl}/api/internal/vendors/delete`;
+  const secret = process.env.INTERNAL_API_SECRET || INTEGRATION_CONFIG.apiKey;
+  const payload = {
+    vendorId: vendor.vendorId || vendor.id || '',
+    mobile: vendor.phone || vendor.mobile || '',
+    phone: vendor.phone || vendor.mobile || '',
+    email: vendor.email || '',
+  };
+
+  let delay = 500;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), INTEGRATION_CONFIG.timeoutMs);
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Internal-Secret': secret,
+          'X-API-Key': INTEGRATION_CONFIG.apiKey,
+        },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
+      const data = await res.json().catch(() => null);
+      if (res.ok) {
+        return { status: 'deleted', data };
+      }
+      if (res.status >= 400 && res.status < 500) {
+        return { status: 'failed', httpStatus: res.status, data };
+      }
+    } catch (err) {
+      clearTimeout(timer);
+      if (attempt === 2) {
+        return { status: 'failed', message: err.message };
+      }
+    }
+    await new Promise((r) => setTimeout(r, delay));
+    delay *= 2;
+  }
+  return { status: 'failed', message: 'Max retries exhausted' };
+}

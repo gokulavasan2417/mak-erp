@@ -6,7 +6,7 @@ import { User } from '../models/User.js';
 import { Driver } from '../models/Driver.js';
 import { VendorDriver } from '../models/VendorDriver.js';
 import { buildTenantQuery, mergeTenantFilter } from '../middleware/tenantMiddleware.js';
-import { notifyVendorStatusToTaxiApp, syncVendorToVendorBackend } from '../services/makTaxiIntegrationService.js';
+import { notifyVendorStatusToTaxiApp, syncVendorToVendorBackend, deleteVendorFromVendorBackend } from '../services/makTaxiIntegrationService.js';
 
 export const vendorController = {
   getAll: async (req, res, next) => {
@@ -204,6 +204,10 @@ export const vendorController = {
           ]
         })
       ]);
+
+      deleteVendorFromVendorBackend(vendor).catch((err) => {
+        console.warn('[VendorController] deleteVendorFromVendorBackend error:', err.message);
+      });
 
       return res.status(200).json({ status: 'success', message: 'Vendor and linked records permanently removed from database' });
     } catch (err) {
