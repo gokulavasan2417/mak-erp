@@ -1,5 +1,6 @@
 // MAK Tours & Travels ERP - Dedicated Vendor / Partner Controller
 // Collection: vendors (Separate collection for Vendors)
+import crypto from 'crypto';
 import { Vendor } from '../models/Vendor.js';
 import { Vehicle } from '../models/Vehicle.js';
 import { User } from '../models/User.js';
@@ -7,6 +8,14 @@ import { Driver } from '../models/Driver.js';
 import { VendorDriver } from '../models/VendorDriver.js';
 import { buildTenantQuery, mergeTenantFilter } from '../middleware/tenantMiddleware.js';
 import { notifyVendorStatusToTaxiApp, syncVendorToVendorBackend, deleteVendorFromVendorBackend } from '../services/makTaxiIntegrationService.js';
+
+function hashVendorPassword(plainPassword) {
+  const str = String(plainPassword || '');
+  if (str.startsWith('scrypt$')) return str;
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(str, salt, 64).toString('hex');
+  return `scrypt$${salt}$${derived}`;
+}
 
 export const vendorController = {
   getAll: async (req, res, next) => {
@@ -70,15 +79,60 @@ export const vendorController = {
       const count = await Vendor.countDocuments({ tenantId });
       const seq = (count + 1).toString().padStart(3, '0');
       const vendorId = data.vendorId || `VND-${seq}`;
+      const cleanEmail = data.email ? String(data.email).trim().toLowerCase() : '';
+      const rawPhone = String(data.phone || data.mobile || '').trim();
+      const clean10 = rawPhone.replace(/\D/g, '').slice(-10);
+      const companyName = data.companyName || data.businessName || data.name;
+      const ownerName = data.ownerName || data.contactPerson || companyName;
+      const hashedPassword = hashVendorPassword(data.password || 'Vendor@123');
+      const upperStatus = String(data.status || 'Active').trim().toUpperCase();
+      const isApproved = upperStatus === 'ACTIVE' || upperStatus === 'APPROVED';
+
+      let createdUser = null;
+      if (cleanEmail) {
+        createdUser = await User.findOne({ email: cleanEmail });
+        if (!createdUser) {
+          createdUser = await User.create({
+            tenantId,
+            fullName: ownerName,
+            name: ownerName,
+            email: cleanEmail,
+            mobileNumber: clean10 || rawPhone,
+            phone: clean10 || rawPhone,
+            password: hashedPassword,
+            role: 'vendor',
+            portal: 'vendor',
+            company: companyName,
+            vendorId,
+            isActive: isApproved,
+            status: isApproved ? 'Active' : data.status || 'Pending Verification',
+          });
+        } else {
+          await User.updateOne(
+            { _id: createdUser._id },
+            { $set: { vendorId, company: companyName, isActive: isApproved, status: isApproved ? 'Active' : createdUser.status } }
+          );
+        }
+      }
 
       const newVendor = await Vendor.create({
         tenantId,
         ...data,
+        userId: createdUser?._id,
         vendorId,
         id: vendorId,
-        companyName: data.companyName || data.name,
-        name: data.companyName || data.name,
-        contactPerson: data.contactPerson || data.ownerName || ''
+        externalVendorId: vendorId,
+        companyName,
+        businessName: companyName,
+        name: companyName,
+        ownerName,
+        contactPerson: ownerName,
+        phone: clean10 || rawPhone,
+        mobile: clean10 || rawPhone,
+        email: cleanEmail,
+        password: hashedPassword,
+        approvedAt: isApproved ? new Date() : null,
+        approvedBy: isApproved ? (req.user?.name || req.user?.email || 'Admin') : '',
       });
 
       syncVendorToVendorBackend(newVendor).catch((e) => {
@@ -97,21 +151,34 @@ export const vendorController = {
       const tenantId = req.tenantId || req.user?.tenantId || req.headers['x-tenant-id'] || 'mak-tours';
       const tenantQuery = req.tenantQuery || buildTenantQuery(tenantId);
       const specificFilter = {
-        $or: [{ id }, { vendorId: id }, { _id: id.match(/^[0-9a-fA-F]{24}$/) ? id : null }]
+        $or: [{ id }, { vendorId: id }, ...(id.match(/^[0-9a-fA-F]{24}$/) ? [{ _id: id }] : [])]
       };
       const findQuery = (!req.isSuperAdmin || req.tenantId)
         ? mergeTenantFilter(tenantQuery, specificFilter)
         : specificFilter;
 
       const updatePayload = { ...req.body };
+      if (updatePayload.companyName && !updatePayload.businessName) updatePayload.businessName = updatePayload.companyName;
+      if (updatePayload.businessName && !updatePayload.companyName) updatePayload.companyName = updatePayload.businessName;
+      if (updatePayload.ownerName && !updatePayload.contactPerson) updatePayload.contactPerson = updatePayload.ownerName;
+      if (updatePayload.contactPerson && !updatePayload.ownerName) updatePayload.ownerName = updatePayload.contactPerson;
+      if (updatePayload.phone && !updatePayload.mobile) updatePayload.mobile = String(updatePayload.phone).replace(/\D/g, '').slice(-10) || updatePayload.phone;
+      if (updatePayload.mobile && !updatePayload.phone) updatePayload.phone = String(updatePayload.mobile).replace(/\D/g, '').slice(-10) || updatePayload.mobile;
+      if (updatePayload.email) updatePayload.email = String(updatePayload.email).trim().toLowerCase();
+
       if (updatePayload.status) {
         const upper = String(updatePayload.status).trim().toUpperCase();
         if (upper === 'APPROVED' || upper === 'ACTIVE') {
           updatePayload.status = 'Active';
           updatePayload.appRegistrationStatus = 'Approved';
+          updatePayload.approvedAt = new Date();
+          updatePayload.approvedBy = req.user?.name || req.user?.email || 'Admin';
+          updatePayload.rejectionReason = '';
         } else if (upper === 'REJECTED' || upper === 'INACTIVE') {
-          updatePayload.status = 'Inactive';
+          updatePayload.status = 'REJECTED';
           updatePayload.appRegistrationStatus = 'Rejected';
+        } else if (upper === 'SUSPENDED') {
+          updatePayload.status = 'Suspended';
         }
       }
 
@@ -125,21 +192,36 @@ export const vendorController = {
         return res.status(404).json({ status: 'error', message: 'Vendor not found' });
       }
 
+      const userSet = {};
       if (updatePayload.status) {
+        const isActive = updated.status === 'Active' || updated.status === 'APPROVED';
+        userSet.status = isActive ? 'Active' : updated.status;
+        userSet.isActive = isActive;
+      }
+      if (updatePayload.companyName || updatePayload.businessName) {
+        userSet.company = updated.companyName || updated.businessName;
+      }
+      if (updatePayload.ownerName || updatePayload.contactPerson) {
+        userSet.fullName = updated.ownerName || updated.contactPerson;
+        userSet.name = updated.ownerName || updated.contactPerson;
+      }
+      if (updatePayload.email) userSet.email = updated.email;
+      if (updatePayload.phone || updatePayload.mobile) {
+        userSet.phone = updated.phone || updated.mobile;
+        userSet.mobileNumber = updated.mobile || updated.phone;
+      }
+
+      if (Object.keys(userSet).length > 0) {
         await User.updateMany(
           {
             role: 'vendor',
             $or: [
+              ...(updated.userId ? [{ _id: updated.userId }] : []),
               ...(updated.vendorId ? [{ vendorId: updated.vendorId }] : []),
               ...(updated.email ? [{ email: String(updated.email).toLowerCase().trim() }] : [])
             ]
           },
-          {
-            $set: {
-              status: updated.status === 'Active' ? 'Active' : 'Rejected',
-              isActive: updated.status === 'Active'
-            }
-          }
+          { $set: userSet }
         ).catch(() => {});
       }
 

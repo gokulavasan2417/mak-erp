@@ -5,17 +5,24 @@ import mongoose from 'mongoose';
 const vendorSchema = new mongoose.Schema(
   {
     tenantId: { type: String, default: 'mak-tours', index: true, lowercase: true, trim: true },
+    userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', index: true },
     vendorId: { type: String, sparse: true, index: true },
     id: { type: String, index: true },
     companyName: { type: String, required: true },
+    businessName: { type: String },
     name: { type: String },
     ownerName: { type: String, default: '' },
     contactPerson: { type: String, default: '' },
     phone: { type: String, required: true },
     mobile: { type: String },
+    alternateMobile: { type: String, default: '' },
     email: { type: String, default: '' },
     password: { type: String, default: 'Vendor@123' },
     role: { type: String, default: 'vendor' },
+    businessType: { type: String, default: 'TRAVELS_OPERATOR' },
+    district: { type: String, default: '' },
+    profilePhoto: { type: String, default: '' },
+    logoUrl: { type: String, default: '' },
     gstin: { type: String, default: '' },
     panNumber: { type: String, default: '' },
     address: { type: String, default: '' },
@@ -51,8 +58,32 @@ const vendorSchema = new mongoose.Schema(
     status: {
       type: String,
       default: 'Active',
-      enum: ['Active', 'Pending Verification', 'Suspended', 'Inactive', 'PENDING', 'UNDER_REVIEW', 'APPROVED', 'REJECTED', 'SUSPENDED']
-    }
+      enum: [
+        'Active',
+        'Pending Verification',
+        'Pending Approval',
+        'Suspended',
+        'Inactive',
+        'Approved',
+        'Rejected',
+        'PENDING',
+        'UNDER_REVIEW',
+        'APPROVED',
+        'REJECTED',
+        'SUSPENDED'
+      ]
+    },
+    rejectionReason: { type: String, default: '' },
+    approvalRemarks: { type: String, default: '' },
+    approvedAt: { type: Date, default: null },
+    approvedBy: { type: String, default: '' },
+    resubmittedAt: { type: Date, default: null },
+    pushToken: { type: String, default: '' },
+    fcmToken: { type: String, default: '' },
+    devicePlatform: { type: String, default: 'ANDROID' },
+    vehicleCategories: { type: [String], default: [] },
+    erpSyncStatus: { type: String, default: 'SYNCED' },
+    financials: { type: mongoose.Schema.Types.Mixed, default: undefined }
   },
   {
     timestamps: true,
@@ -61,17 +92,29 @@ const vendorSchema = new mongoose.Schema(
 );
 
 vendorSchema.pre('save', function (next) {
-  if (!this.name && this.companyName) {
-    this.name = this.companyName;
+  if (!this.businessName && this.companyName) {
+    this.businessName = this.companyName;
+  }
+  if (!this.companyName && this.businessName) {
+    this.companyName = this.businessName;
+  }
+  if (!this.name && (this.companyName || this.businessName)) {
+    this.name = this.companyName || this.businessName;
   }
   if (!this.contactPerson && this.ownerName) {
     this.contactPerson = this.ownerName;
+  }
+  if (!this.ownerName && this.contactPerson) {
+    this.ownerName = this.contactPerson;
   }
   if (!this.id && this.vendorId) {
     this.id = this.vendorId;
   }
   if (!this.mobile && this.phone) {
     this.mobile = this.phone;
+  }
+  if (!this.phone && this.mobile) {
+    this.phone = this.mobile;
   }
   if (typeof next === 'function') next();
 });

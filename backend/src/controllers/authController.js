@@ -229,10 +229,11 @@ export const authController = {
         }
 
         if (linkedVendor) {
+          user.userId = user._id;
           user.vendorId = linkedVendor.vendorId || linkedVendor.id || user.vendorId;
-          user.companyName = linkedVendor.companyName || linkedVendor.name || user.companyName;
-          user.company = linkedVendor.companyName || user.company;
-          if (linkedVendor.status && ['Pending', 'Pending Verification', 'Rejected', 'Suspended'].includes(linkedVendor.status)) {
+          user.companyName = linkedVendor.companyName || linkedVendor.businessName || linkedVendor.name || user.companyName;
+          user.company = linkedVendor.companyName || linkedVendor.businessName || user.company;
+          if (linkedVendor.status) {
             user.status = linkedVendor.status;
           }
         }
@@ -472,7 +473,7 @@ export const authController = {
       // Admin Approval Gate for newly registered Driver / Vendor / Staff / Accountant accounts
       if (!DEMO_EMAILS.has(cleanEmail)) {
         const uStatus = String(user.status || '').toLowerCase().trim();
-        if (['pending', 'pending verification', 'under review'].includes(uStatus)) {
+        if (['pending', 'pending verification', 'pending approval', 'under review', 'under_review'].includes(uStatus)) {
           return res.status(403).json({
             status: 'error',
             code: 'ACCOUNT_PENDING_APPROVAL',
