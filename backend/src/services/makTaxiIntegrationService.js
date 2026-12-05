@@ -230,7 +230,7 @@ export async function syncVendorFromTaxiApp(vendorData, tenantId = 'mak-tours') 
     avatar: vendorData.avatar || '',
     status: vendorData.status || 'Active',
     source: 'MAK_TAXI_APP',
-    appRegistrationStatus: 'Approved',
+    appRegistrationStatus: vendorData.appRegistrationStatus || 'Approved',
     syncedFromAppAt: now,
     lastSyncedAt: now
   });
