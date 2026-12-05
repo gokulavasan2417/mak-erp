@@ -6,7 +6,7 @@ import { User } from '../models/User.js';
 import { Driver } from '../models/Driver.js';
 import { VendorDriver } from '../models/VendorDriver.js';
 import { buildTenantQuery, mergeTenantFilter } from '../middleware/tenantMiddleware.js';
-import { notifyVendorStatusToTaxiApp } from '../services/makTaxiIntegrationService.js';
+import { notifyVendorStatusToTaxiApp, syncVendorToVendorBackend } from '../services/makTaxiIntegrationService.js';
 
 export const vendorController = {
   getAll: async (req, res, next) => {
@@ -81,6 +81,10 @@ export const vendorController = {
         contactPerson: data.contactPerson || data.ownerName || ''
       });
 
+      syncVendorToVendorBackend(newVendor).catch((e) => {
+        console.warn('[VendorController] Non-blocking vendor create sync error:', e.message);
+      });
+
       return res.status(201).json({ status: 'success', data: newVendor });
     } catch (err) {
       next(err);
@@ -140,6 +144,9 @@ export const vendorController = {
       }
 
       if (req.body.status) {
+        syncVendorToVendorBackend(updated, req.body.rejectionReason).catch((e) => {
+          console.warn('[VendorController] Non-blocking vendor internal sync error:', e.message);
+        });
         notifyVendorStatusToTaxiApp(updated, updated.status, req.body.rejectionReason).catch((e) => {
           console.warn('[VendorController] Non-blocking vendor status sync error:', e.message);
         });

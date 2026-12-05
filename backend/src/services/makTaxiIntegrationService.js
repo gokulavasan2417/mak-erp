@@ -6,6 +6,7 @@
 
 import crypto from 'crypto';
 import { Vendor } from '../models/Vendor.js';
+import { User } from '../models/User.js';
 import { Booking } from '../models/Booking.js';
 import { Vehicle } from '../models/Vehicle.js';
 import { Driver } from '../models/Driver.js';
@@ -32,6 +33,16 @@ export const INTEGRATION_CONFIG = {
  * @returns {boolean}
  */
 export function verifyInboundApiKey(req) {
+  const internalSecret = req.headers['x-internal-secret'];
+  const expectedInternal = process.env.INTERNAL_API_SECRET || '';
+  if (internalSecret && expectedInternal) {
+    try {
+      const a = Buffer.from(String(internalSecret).trim());
+      const b = Buffer.from(String(expectedInternal).trim());
+      if (a.length === b.length && crypto.timingSafeEqual(a, b)) return true;
+    } catch {}
+  }
+
   const incomingKey =
     req.headers['x-api-key'] ||
     req.headers['x-mak-taxi-api-key'] ||
@@ -40,7 +51,9 @@ export function verifyInboundApiKey(req) {
       : null);
 
   if (!incomingKey) return false;
-  return incomingKey.trim() === INTEGRATION_CONFIG.apiKey.trim();
+  const trimmed = incomingKey.trim();
+  if (expectedInternal && trimmed === expectedInternal.trim()) return true;
+  return trimmed === INTEGRATION_CONFIG.apiKey.trim();
 }
 
 /**
@@ -174,7 +187,7 @@ export async function syncVendorFromTaxiApp(vendorData, tenantId = 'mak-tours') 
   const count = await Vendor.countDocuments({ tenantId });
   const seq = (count + 1).toString().padStart(3, '0');
   const generatedVendorId = `VND-${seq}`;
-  const finalVendorId = externalVendorId ? `TX-${externalVendorId.replace(/^TX-?/i, '')}` : generatedVendorId;
+  const finalVendorId = externalVendorId || generatedVendorId;
 
   const newVendor = await Vendor.create({
     tenantId,
@@ -832,4 +845,143 @@ export async function notifyVendorStatusToTaxiApp(vendor, status, rejectionReaso
     console.warn(`[MAK TAXI Integration] Failed to notify MAK TAXI webhook for vendor ${payload.externalVendorId}:`, err.message);
     return { status: 'failed', error: err.message };
   }
+}
+
+
+export function getVendorBackendBaseUrl() {
+  const explicit = (process.env.VENDOR_BACKEND_URL || process.env.LOCAL_VENDOR_BACKEND_URL || '').trim();
+  if (explicit) return explicit.replace(/\/+$/, '');
+  const webhookUrl = (INTEGRATION_CONFIG.webhookUrl || '').trim();
+  if (webhookUrl) {
+    try {
+      return new URL(webhookUrl).origin;
+    } catch {}
+  }
+  return '';
+}
+
+/**
+ * Inbound: Register or sync a vendor originating in Vendor App -> mak_tours
+ * Preserves immutable vendorId and sets Pending Approval for new registrations.
+ */
+export async function registerVendorFromTaxiApp(vendorData, tenantId = 'mak-tours') {
+  const cleanStatus = String(vendorData.status || 'PENDING').trim().toUpperCase();
+  const isApproved = cleanStatus === 'APPROVED' || cleanStatus === 'ACTIVE';
+  const erpStatus = isApproved ? 'Active' : cleanStatus === 'REJECTED' ? 'Inactive' : 'Pending Verification';
+  const appRegStatus = isApproved ? 'Approved' : cleanStatus === 'REJECTED' ? 'Rejected' : 'Pending';
+
+  const result = await syncVendorFromTaxiApp(
+    {
+      ...vendorData,
+      status: erpStatus,
+      appRegistrationStatus: appRegStatus,
+    },
+    tenantId
+  );
+
+  const savedVendor = result.vendor;
+  const cleanEmail = vendorData.email ? String(vendorData.email).toLowerCase().trim() : '';
+  const cleanPhone = String(vendorData.phone || vendorData.mobile || '').replace(/\D/g, '').slice(-10);
+
+  if (cleanEmail && savedVendor) {
+    const existingUser = await User.findOne({ email: cleanEmail });
+    if (!existingUser) {
+      await User.create({
+        tenantId,
+        fullName: vendorData.ownerName || vendorData.contactPerson || savedVendor.companyName,
+        name: vendorData.ownerName || vendorData.contactPerson || savedVendor.companyName,
+        email: cleanEmail,
+        mobileNumber: cleanPhone,
+        phone: cleanPhone,
+        ...(vendorData.passwordHash ? { password: vendorData.passwordHash } : {}),
+        role: 'vendor',
+        portal: 'vendor',
+        company: savedVendor.companyName,
+        vendorId: savedVendor.vendorId,
+        isActive: isApproved,
+        status: isApproved ? 'Active' : 'Pending Verification',
+      }).catch(() => {});
+    } else {
+      await User.updateOne(
+        { _id: existingUser._id },
+        {
+          $set: {
+            vendorId: savedVendor.vendorId,
+            company: savedVendor.companyName,
+            ...(vendorData.passwordHash ? { password: vendorData.passwordHash } : {}),
+            isActive: isApproved,
+            status: isApproved ? 'Active' : 'Pending Verification',
+          },
+        }
+      ).catch(() => {});
+    }
+  }
+
+  return result;
+}
+
+/**
+ * Outbound: Sync vendor create/approval/rejection from MAK ERP -> Vendor Backend (maktaxi)
+ * POST /api/internal/vendors/sync with exponential backoff retry.
+ */
+export async function syncVendorToVendorBackend(vendor, rejectionReason = '') {
+  const baseUrl = getVendorBackendBaseUrl();
+  if (!baseUrl || !vendor) {
+    return { status: 'skipped', message: 'Vendor backend base URL not configured' };
+  }
+
+  const url = `${baseUrl}/api/internal/vendors/sync`;
+  const secret = process.env.INTERNAL_API_SECRET || INTEGRATION_CONFIG.apiKey;
+  const payload = {
+    vendorId: vendor.vendorId || vendor.id,
+    businessName: vendor.companyName || vendor.name,
+    companyName: vendor.companyName || vendor.name,
+    ownerName: vendor.ownerName || vendor.contactPerson || vendor.name,
+    contactPerson: vendor.contactPerson || vendor.ownerName || '',
+    mobile: vendor.phone || vendor.mobile || '',
+    phone: vendor.phone || vendor.mobile || '',
+    email: vendor.email || '',
+    city: vendor.city || '',
+    state: vendor.state || '',
+    pincode: vendor.pincode || '',
+    address: vendor.address || '',
+    gstin: vendor.gstin || '',
+    panNumber: vendor.panNumber || '',
+    status: vendor.status || 'Active',
+    rejectionReason: rejectionReason || '',
+  };
+
+  let delay = 500;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), INTEGRATION_CONFIG.timeoutMs);
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Internal-Secret': secret,
+          'X-API-Key': INTEGRATION_CONFIG.apiKey,
+        },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
+      const data = await res.json().catch(() => null);
+      if (res.ok) {
+        return { status: 'synced', data };
+      }
+      if (res.status >= 400 && res.status < 500) {
+        return { status: 'failed', httpStatus: res.status, data };
+      }
+    } catch (err) {
+      clearTimeout(timer);
+      if (attempt === 2) {
+        return { status: 'failed', message: err.message };
+      }
+    }
+    await new Promise((r) => setTimeout(r, delay));
+    delay *= 2;
+  }
+  return { status: 'failed', message: 'Max retries exhausted' };
 }

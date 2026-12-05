@@ -13,6 +13,9 @@ router.use(resolveTenant);
 router.get('/mak-taxi/status', integrationController.getStatus);
 
 // 1. Inbound: Vendor Registration Sync (invoked by MAK TAXI Vendor App backend upon admin approval)
+router.post('/vendors/register', integrationController.registerVendorFromApp);
+router.get('/vendors/:vendorId/erp-sync-data', integrationController.getVendorErpSyncData);
+router.post('/bookings/:bookingId/vendor-action', integrationController.handleVendorTripAction);
 router.post('/mak-taxi/vendors/sync', integrationController.syncVendor);
 
 // 2. Outbound Trigger: Dispatch Outstation Trip to MAK TAXI Vendor App
